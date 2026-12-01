@@ -1,0 +1,91 @@
+package engine
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+)
+
+func appendCitation(xs []Citation, c Citation) []Citation {
+	for _, x := range xs {
+		if x == c {
+			return xs
+		}
+	}
+	return append(xs, c)
+}
+func filterInputs(inputs map[string]any, schema map[string]any) map[string]any {
+	properties, _ := schema["properties"].(map[string]any)
+	out := map[string]any{}
+	for k, v := range inputs {
+		if _, ok := properties[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+func mergeChild(parent, child *Result) {
+	if child.Outcome.Type != "eligibility" {
+		parent.Missing = append(parent.Missing, Missing{"A chained Context must produce eligibility", "Context owner"})
+		parent.Outcome.Value = "cant_decide"
+		return
+	}
+	if child.Outcome.Value == "cant_decide" || len(child.Missing) > 0 {
+		parent.Outcome.Value = "cant_decide"
+	} else if child.Outcome.Value == "no" && parent.Outcome.Value != "cant_decide" {
+		parent.Outcome.Value = "no"
+	} else if child.Outcome.Value == "yes_with_conditions" && parent.Outcome.Value == "yes" {
+		parent.Outcome.Value = "yes_with_conditions"
+	}
+	parent.Conditions = append(parent.Conditions, child.Conditions...)
+	for _, r := range child.Rules {
+		r.ID = child.Context.ID + "::" + r.ID
+		parent.Rules = append(parent.Rules, r)
+	}
+	for _, f := range child.Facts {
+		exists := false
+		for _, own := range parent.Facts {
+			if own.Term == f.Term && own.Source == f.Source {
+				exists = true
+			}
+		}
+		if !exists {
+			parent.Facts = append(parent.Facts, f)
+		}
+	}
+	for _, m := range child.Missing {
+		exists := false
+		for _, own := range parent.Missing {
+			if own == m {
+				exists = true
+			}
+		}
+		if !exists {
+			parent.Missing = append(parent.Missing, m)
+		}
+	}
+	for _, c := range child.Citations {
+		parent.Citations = appendCitation(parent.Citations, c)
+	}
+}
+func normalizeOutput(kind string, value any) (any, error) {
+	switch kind {
+	case "value":
+		if f, ok := number(value); ok && !math.IsInf(f, 0) && !math.IsNaN(f) {
+			return f, nil
+		}
+	case "classification":
+		if s, ok := value.(string); ok && len(s) <= 4096 {
+			return s, nil
+		}
+	case "checklist":
+		raw, err := json.Marshal(value)
+		if err == nil {
+			var items []string
+			if json.Unmarshal(raw, &items) == nil && items != nil && len(items) <= 100 {
+				return items, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("output expression returned an invalid %s value", kind)
+}

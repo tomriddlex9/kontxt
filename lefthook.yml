@@ -1,0 +1,9 @@
+pre-commit:
+  parallel: true
+  commands:
+    contracts:
+      run: pnpm codegen:check
+    web:
+      run: pnpm typecheck
+    secrets:
+      run: python3 tools/check-secrets.py --staged

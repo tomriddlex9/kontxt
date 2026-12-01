@@ -1,0 +1,30 @@
+{
+  "name": "context-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.15.0",
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "node tools/dev/web.mjs",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "e2e": "pnpm --filter @context-studio/web e2e",
+    "storybook": "pnpm --filter @context-studio/web storybook",
+    "codegen": "node tools/codegen/generate.mjs",
+    "codegen:check": "node tools/codegen/generate.mjs --check",
+    "contracts:check": "uv run --project services/studio python tools/codegen/validate.py",
+    "format:check": "prettier --check package.json pnpm-workspace.yaml turbo.json",
+    "check": "make check"
+  },
+  "devDependencies": {
+    "turbo": "^2.6.1",
+    "prettier": "^3.6.2",
+    "lefthook": "^2.0.4"
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "name": "Privilege leave eligibility",
+  "version": "1.2.0",
+  "status": "live",
+  "data_products": [
+    "hris",
+    "leave"
+  ],
+  "rules": [
+    {
+      "id": "R5",
+      "kp": "kp_7a1cfee662e4",
+      "kp_version": "1.0",
+      "page": 16,
+      "kind": "precondition",
+      "text": "Privilege leave needs 240 days of continuous service as a full-time employee",
+      "cel": "employee.service_days >= 240 && employee.employment_type == 'Full-time'"
+    },
+    {
+      "id": "R6",
+      "kp": "kp_7a1cfee662e4",
+      "kp_version": "1.0",
+      "page": 16,
+      "kind": "rule",
+      "text": "Enough privilege leave balance for the request",
+      "cel": "leave.pl_balance >= request.days"
+    },
+    {
+      "id": "R7",
+      "kp": "kp_7a1cfee662e4",
+      "kp_version": "1.0",
+      "page": 17,
+      "kind": "rule",
+      "text": "Apply at least 7 working days in advance",
+      "cel": "request.notice_working_days >= 7"
+    }
+  ],
+  "bindings": [
+    {
+      "fact": "Employee service tenure",
+      "var": "employee.service_days",
+      "source": "derived",
+      "expr": "days_since(hris.date_of_joining)",
+      "owner": "HRIS team",
+      "unit": "days"
+    },
+    {
+      "fact": "Employment type",
+      "var": "employee.employment_type",
+      "source": "hris",
+      "field": "employment_type",
+      "owner": "HRIS team"
+    },
+    {
+      "fact": "Privilege leave balance",
+      "var": "leave.pl_balance",
+      "source": "leave",
+      "field": "pl_balance",
+      "owner": "HR Operations"
+    },
+    {
+      "fact": "Requested duration",
+      "var": "request.days",
+      "source": "question",
+      "field": "days"
+    },
+    {
+      "fact": "Advance notice",
+      "var": "request.notice_working_days",
+      "source": "derived",
+      "expr": "working_days_until(request.start_date)"
+    }
+  ],
+  "conditions": [
+    {
+      "text": "Manager approves the request before the leave starts",
+      "policy": "Working Hours, Attendance, and Leave Policy, Rule 7"
+    },
+    {
+      "when": "leave.pl_balance - request.days > 0",
+      "text": "Remaining balance carries forward, capped at 60 days",
+      "policy": "Working Hours, Attendance, and Leave Policy, Rule 6"
+    }
+  ],
+  "context_id": "ctx_pl_elig",
+  "intent": {
+    "outcome_type": "eligibility",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "days",
+        "start_date"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    }
+  },
+  "governance": {
+    "callers": [
+      "asker",
+      "context_owner",
+      "admin",
+      "domain_admin",
+      "reviewer"
+    ],
+    "domains": [
+      "HR"
+    ],
+    "effective_from": "2026-01-01",
+    "review_by": "2027-12-01"
+  },
+  "execution": {
+    "order": [
+      "R5",
+      "R6",
+      "R7"
+    ]
+  },
+  "relationships": [],
+  "chains": []
+}

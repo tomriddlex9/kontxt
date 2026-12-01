@@ -1,0 +1,90 @@
+"""All nine deterministic local adapters. These are labelled proposals, never model claims.
+
+They operate on mirrored policy/catalog metadata and authored examples. They
+neither read production data nor accept proposals, approve or publish Contexts.
+"""
+import copy
+
+from app.auth import fail
+from app.domain import docs, identity, terms_for, update_step
+
+NAMES = {"intake", "intent", "knowledge", "rule_compiler", "mapping", "logic", "test", "review", "triage"}
+
+
+def propose(agent, db, row, v):
+    if agent not in NAMES:
+        fail(404, "agent_not_found", "Choose one of the nine registered Assembly agents")
+    value = v.document
+
+    def proposal(subject, payload, reason, confidence="medium"):
+        return {"id": identity("prop_"), "agent": agent, "subject": subject, "payload": payload,
+                "reason": "Deterministic development adapter: " + reason,
+                "confidence": confidence, "outcome": "open"}
+
+    terms = terms_for(db, value)
+    if agent == "intake":
+        return [proposal(t["id"], {"kind": "glossary", "term": t},
+                         "the term is explicitly linked to a pinned Knowledge Product") for t in terms]
+    if agent == "intent":
+        questions = [value["question"], "Which conditions apply to this request?",
+                     "Which missing facts would prevent an answer?"]
+        return [proposal(row.id, {"step": "describe", "patch": {"name": value["name"], "question": value["question"],
+                         "sampleQuestions": questions, "describeAccepted": True}},
+                         "reuses the supplied question and asks for explicit human confirmation")]
+    if agent == "knowledge":
+        return [proposal(row.id, {"step": "knowledge", "patch": {"pins": copy.deepcopy(value["pins"])}},
+                         "preserves the explicitly selected exact policy versions; it does not infer relevance")]
+    if agent == "rule_compiler":
+        output = []
+        all_kps = {kp["id"]: kp for kp in docs(db, "kps")}
+        for pin in value["pins"]:
+            for rule in all_kps.get(pin["kpId"], {}).get("rules", []):
+                if rule["id"] not in pin["ruleIds"]:
+                    continue
+                key = f"{pin['kpId']}:{rule['id']}"
+                if rule.get("cel"):
+                    output.append(proposal(key, {"kind": "compiled_rule", "cel": rule["cel"],
+                                           "source": {"kpId": pin["kpId"], "version": pin["version"], "ruleId": rule["id"]}},
+                                           "reuses an authored CEL candidate; accepting confirms the source sentence, not generated code"))
+                else:
+                    output.append(proposal(key, {"kind": "compilation_required", "source": rule["then"]},
+                                           "no authored CEL exists; a human or approved compiler must supply it", "low"))
+        return output
+    if agent == "mapping":
+        return [proposal(t["id"], {"kind": "mapping", "mapping": {"termId": t["id"], "target": t["target"],
+                         "status": "confirmed" if t["status"] == "confirmed" else "suggested"}},
+                         t["reason"], "high" if t["status"] == "confirmed" else "low") for t in terms]
+    if agent == "logic":
+        return [proposal(row.id, {"step": "logic", "patch": {"chainAccepted": True}},
+                         "retains authored runtime order; unresolved policy conflicts still need a named precedence and reason")]
+    if agent == "test":
+        return [proposal(row.id, {"step": "test", "patch": {"examples": copy.deepcopy(v.assembly.get("examples", []))}},
+                         "reuses authored boundary and missing-data examples; only the Orchestrator can execute them")]
+    if agent == "review":
+        return [proposal(row.id, {"kind": "review_summary", "summary": {
+            "context": value["name"], "policies": value["pins"], "dataProducts": value["dataProducts"],
+            "tests": v.assembly.get("tests"), "requiresHumanApproval": True}},
+            "summarizes the exact pinned draft and current test evidence for scoped approvers")]
+    return [proposal(row.id, {"kind": "triage_summary", "contextId": row.id,
+                     "unmappedTerms": [t["id"] for t in terms if t["status"] == "unmapped"]},
+                     "groups explicitly unmapped draft terms; it does not inspect production employee facts")]
+
+
+def accept_proposal(db, row, v, user, proposal):
+    payload = proposal["payload"]
+    if payload.get("step"):
+        update_step(db, row, v, user, payload["step"], payload["patch"], v.revision)
+    elif payload.get("kind") == "mapping":
+        mapping = copy.deepcopy(payload["mapping"])
+        if mapping["target"]["kind"] == "none":
+            fail(422, "mapping_required", "Choose a source before accepting this unmapped proposal")
+        mapping["status"] = "confirmed"
+        mappings = {**v.assembly["mappings"], mapping["termId"]: mapping}
+        update_step(db, row, v, user, "data", {"mappings": mappings}, v.revision)
+    elif payload.get("kind") == "compiled_rule":
+        confirmed = sorted(set(v.assembly.get("confirmedRules", [])) | {proposal["subject"]})
+        update_step(db, row, v, user, "knowledge", {"confirmedRules": confirmed}, v.revision)
+    elif payload.get("kind") == "compilation_required":
+        fail(422, "compilation_required", "Supply and test an exact CEL expression before confirming this rule")
+    # Glossary/review/triage proposals acknowledge metadata. They cannot alter
+    # readiness gates or grant themselves permissions.

@@ -1,0 +1,200 @@
+{
+  "name": "Work from abroad after leave",
+  "version": "1.3.0",
+  "status": "live",
+  "data_products": [
+    "hris",
+    "leave",
+    "remote",
+    "device"
+  ],
+  "rules": [
+    {
+      "id": "remote_R1",
+      "kp": "kp_remote_002",
+      "kp_version": "1.3",
+      "page": 3,
+      "kind": "precondition",
+      "text": "Employee has completed 180 days of probation",
+      "cel": "employee.service_days >= 180"
+    },
+    {
+      "id": "R5",
+      "kp": "kp_7a1cfee662e4",
+      "kp_version": "1.0",
+      "page": 16,
+      "kind": "precondition",
+      "text": "Privilege leave needs 240 days of continuous service as a full-time employee",
+      "cel": "employee.service_days >= 240 && employee.employment_type == 'Full-time'"
+    },
+    {
+      "id": "R6",
+      "kp": "kp_7a1cfee662e4",
+      "kp_version": "1.0",
+      "page": 16,
+      "kind": "rule",
+      "text": "Enough privilege leave balance for the request",
+      "cel": "leave.pl_balance >= request.days"
+    },
+    {
+      "id": "R7",
+      "kp": "kp_7a1cfee662e4",
+      "kp_version": "1.0",
+      "page": 17,
+      "kind": "rule",
+      "text": "Apply at least 7 working days in advance",
+      "cel": "request.notice_working_days >= 7"
+    },
+    {
+      "id": "remote_R2",
+      "kp": "kp_remote_002",
+      "kp_version": "1.3",
+      "page": 4,
+      "kind": "rule",
+      "text": "Time working abroad stays within the pinned annual limit of 30 days",
+      "cel": "remote.days_used + request.abroad_days <= 30"
+    },
+    {
+      "id": "device_R5",
+      "kp": "kp_infosec_003",
+      "kp_version": "3.0",
+      "page": 9,
+      "kind": "rule",
+      "text": "A company laptop has VPN enabled",
+      "cel": "device.vpn_enrolled == true"
+    }
+  ],
+  "bindings": [
+    {
+      "fact": "Employee service tenure",
+      "var": "employee.service_days",
+      "source": "derived",
+      "expr": "days_since(hris.date_of_joining)",
+      "owner": "HRIS team",
+      "unit": "days"
+    },
+    {
+      "fact": "Employment type",
+      "var": "employee.employment_type",
+      "source": "hris",
+      "field": "employment_type",
+      "owner": "HRIS team"
+    },
+    {
+      "fact": "Privilege leave balance",
+      "var": "leave.pl_balance",
+      "source": "leave",
+      "field": "pl_balance",
+      "owner": "HR Operations"
+    },
+    {
+      "fact": "Requested duration",
+      "var": "request.days",
+      "source": "question",
+      "field": "days"
+    },
+    {
+      "fact": "Advance notice",
+      "var": "request.notice_working_days",
+      "source": "derived",
+      "expr": "working_days_until(request.start_date)"
+    },
+    {
+      "fact": "Days already worked abroad",
+      "var": "remote.days_used",
+      "source": "remote",
+      "field": "days_used",
+      "owner": "Global Mobility",
+      "unit": "days"
+    },
+    {
+      "fact": "Requested days abroad",
+      "var": "request.abroad_days",
+      "source": "question",
+      "field": "abroad_days",
+      "unit": "days"
+    },
+    {
+      "fact": "Destination",
+      "var": "request.destination",
+      "source": "question",
+      "field": "destination"
+    },
+    {
+      "fact": "Company laptop VPN enabled",
+      "var": "device.vpn_enrolled",
+      "source": "device",
+      "field": "vpn_enrolled",
+      "owner": "IT Device team"
+    }
+  ],
+  "conditions": [
+    {
+      "text": "Manager approves leave and time abroad in advance",
+      "policy": "kp_remote_002@1.3#R4"
+    },
+    {
+      "text": "Global Mobility confirms the destination before departure",
+      "policy": "kp_remote_002@1.3#R4"
+    }
+  ],
+  "context_id": "ctx_wfa",
+  "intent": {
+    "outcome_type": "eligibility",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "days",
+        "start_date",
+        "abroad_days",
+        "destination"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "abroad_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        },
+        "destination": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "governance": {
+    "callers": [
+      "asker",
+      "context_owner",
+      "admin",
+      "domain_admin",
+      "reviewer"
+    ],
+    "domains": [
+      "HR"
+    ],
+    "effective_from": "2026-01-01",
+    "review_by": "2027-12-01"
+  },
+  "execution": {
+    "order": [
+      "remote_R1",
+      "R5",
+      "R6",
+      "R7",
+      "remote_R2",
+      "device_R5"
+    ]
+  },
+  "relationships": [],
+  "chains": []
+}

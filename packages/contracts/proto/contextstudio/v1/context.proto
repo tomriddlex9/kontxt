@@ -1,0 +1,41 @@
+syntax = "proto3";
+package contextstudio.v1;
+option go_package = "contextstudio/contracts/rpc/contextstudio/v1;contextstudiov1";
+import "google/protobuf/struct.proto";
+
+// JSON document values must pass the corresponding canonical JSON Schema.
+// Transport adapters parse them into generated document models at the boundary.
+service RuntimeService {
+  rpc RunContext(RunContextRequest) returns (ContextPackageResponse);
+  rpc ResolveContext(RunContextRequest) returns (ContextPackageResponse);
+  rpc Ask(AskRequest) returns (ContextPackageResponse);
+}
+service StudioService {
+  rpc ListContexts(ListContextsRequest) returns (ListContextsResponse);
+  rpc GetContext(GetContextRequest) returns (GetContextResponse);
+  rpc UpdateAssembly(UpdateAssemblyRequest) returns (GetContextResponse);
+  rpc GetReadiness(GetContextRequest) returns (GetReadinessResponse);
+  rpc GetRun(GetRunRequest) returns (ContextPackageResponse);
+}
+message RunContextRequest {
+  string context_id = 1;
+  string employee_id = 2;
+  google.protobuf.Struct inputs = 3;
+  string version = 4;
+  string mode = 5;
+}
+message AskRequest { string question = 1; }
+message ContextPackageResponse { google.protobuf.Struct package = 1; }
+message ListContextsRequest { string state = 1; string domain = 2; string q = 3; }
+message ListContextsResponse { repeated google.protobuf.Struct contexts = 1; }
+message GetContextRequest { string context_id = 1; string version = 2; }
+message GetContextResponse { google.protobuf.Struct context = 1; }
+message UpdateAssemblyRequest {
+  string context_id = 1;
+  string version = 2;
+  string step = 3;
+  google.protobuf.Struct patch = 4;
+  int64 revision = 5;
+}
+message GetReadinessResponse { google.protobuf.Struct readiness = 1; }
+message GetRunRequest { string run_id = 1; }

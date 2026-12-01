@@ -1,0 +1,415 @@
+"use client";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  Context,
+  ContextDetail,
+  Readiness,
+  ContextPackage,
+  AgentRun,
+} from "@/lib/contracts/models";
+import { api, json } from "@/lib/api/client";
+import {
+  PinnedKnowledgeProvider,
+  useRefreshWorkspace,
+} from "@/lib/hooks/use-workspace";
+import { useUi } from "@/lib/store";
+import { STEPS, type StepId } from "./model";
+import { DescribeStep } from "./steps/describe";
+import { KnowledgeStep } from "./steps/knowledge";
+import { DataStep } from "./steps/data";
+import { LogicStep } from "./steps/logic";
+import { TestStep } from "./steps/test";
+import { PublishStep } from "./steps/publish";
+import { Button } from "@/components/ui/button";
+import { StatePill } from "@/components/context/state-pill";
+import { ErrorState } from "@/components/shared/error-state";
+import { AnswerCard } from "@/components/ask/answer-card";
+import { useState, useCallback } from "react";
+import { useAgentRun } from "@/lib/hooks/use-agent-run";
+export function BuildView({
+  context,
+  step,
+}: {
+  context: Context;
+  step: StepId;
+}) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const client = useQueryClient();
+  const refresh = useRefreshWorkspace();
+  const previewAs = useUi((s) => s.previewAs);
+  const [preview, setPreview] = useState<ContextPackage>();
+  const [agent, setAgent] = useState("intent");
+  const [runId, setRunId] = useState<string | undefined>(
+    params.get("agentRunId") ?? undefined,
+  );
+  const requestedVersion = params.get("v");
+  const query = useQuery({
+    queryKey: ["context", context.id, requestedVersion],
+    queryFn: () =>
+      api<ContextDetail>(
+        `/contexts/${context.id}${requestedVersion ? `?v=${requestedVersion}` : ""}`,
+      ),
+  });
+  const d = query.data;
+  const s = d?.assembly;
+  const version = d?.version ?? context.version;
+  const base = `/contexts/${context.id}/versions/${version}`;
+  const readiness = useQuery({
+    queryKey: ["readiness", context.id, version, s?.revision],
+    queryFn: () => api<Readiness>(`${base}/readiness`),
+    enabled: !!s,
+  });
+  const invalidate = async () => {
+    await client.invalidateQueries({ queryKey: ["context", context.id] });
+    await client.invalidateQueries({ queryKey: ["readiness", context.id] });
+    void refresh();
+  };
+  const save = useMutation({
+    mutationFn: ({
+      patch,
+      target = step,
+    }: {
+      patch: Record<string, unknown>;
+      target?: StepId;
+    }) =>
+      api<ContextDetail>(`${base}/${target}`, {
+        method: "PATCH",
+        body: JSON.stringify({ patch, revision: s?.revision }),
+      }),
+    onSuccess: invalidate,
+  });
+  const action = useMutation({
+    mutationFn: ({ path, body = {} }: { path: string; body?: unknown }) =>
+      api(path, json(body)),
+    onSuccess: invalidate,
+  });
+  const refreshAgent = useCallback(() => {
+    void client.invalidateQueries({ queryKey: ["context", context.id] });
+  }, [client, context.id]);
+  const agentEvents = useAgentRun(runId, refreshAgent);
+  const runAgent = useMutation({
+    mutationFn: () => api<AgentRun>(`${base}/agents/${agent}:run`, json({})),
+    onSuccess: (result) => {
+      setRunId(result.id);
+      void invalidate();
+    },
+  });
+  const test = useMutation({
+    mutationFn: () => api(`${base}/tests:run`, json({})),
+    onSuccess: invalidate,
+  });
+  const previewRun = useMutation({
+    mutationFn: (question: string) =>
+      api<ContextPackage>(
+        `/contexts/${context.id}:resolve`,
+        json({
+          question,
+          version,
+          mode: "test",
+          ...(previewAs ? { preview_as: previewAs } : {}),
+        }),
+      ),
+    onSuccess: setPreview,
+  });
+  const setStep = (id: StepId) => {
+    const p = new URLSearchParams(params.toString());
+    p.set("step", id);
+    router.push(`?${p}`);
+  };
+  if (query.isLoading || !d || !s)
+    return query.error ? (
+      <ErrorState error={query.error} retry={() => void query.refetch()} />
+    ) : (
+      <div
+        aria-label="Loading Assembly"
+        className="h-80 animate-pulse rounded-lg bg-sunken"
+      />
+    );
+  const blockers = readiness.data?.blockers ?? [];
+  const patch = (p: Record<string, unknown>, target: StepId = step) =>
+    save.mutate({ patch: p, target });
+  const busy = save.isPending || action.isPending || test.isPending;
+  if (d.state === "live" || d.state === "expiring")
+    return (
+      <div className="rounded-lg border border-line bg-raised p-6">
+        <h1 className="text-2xl font-semibold">Open a working copy</h1>
+        <p className="my-4 text-sm text-ink-2">
+          Live versions are immutable. Create a working copy to review changes
+          beside v{d.version}.
+        </p>
+        <Button
+          disabled={action.isPending}
+          onClick={() => action.mutate({ path: `${base}:working-copy` })}
+        >
+          Create working copy
+        </Button>
+        {action.error && <ErrorState error={action.error} />}
+      </div>
+    );
+  return (
+    <PinnedKnowledgeProvider pins={d.pins}>
+      <div>
+        <Link href={`/contexts/${d.id}`} className="text-sm text-ink-2">
+          ← {d.name}
+        </Link>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-semibold">Assembly</h1>
+            <StatePill state={d.state} />
+            <span className="text-sm text-ink-2">
+              Working copy v{d.version}
+            </span>
+          </div>
+          <span role="status" className="text-xs text-ink-2">
+            {save.isPending
+              ? "Saving…"
+              : save.isError
+                ? "Changes not saved"
+                : "Saved to Studio"}
+          </span>
+        </div>
+        <nav
+          aria-label="Assembly steps"
+          className="mt-6 grid grid-cols-3 overflow-hidden rounded-lg border border-line sm:grid-cols-6"
+        >
+          {STEPS.map((x, i) => (
+            <button
+              key={x.id}
+              onClick={() => setStep(x.id)}
+              aria-current={x.id === step ? "step" : undefined}
+              className={`border-b-2 p-3 text-left text-sm ${x.id === step ? "border-brand-strong bg-raised" : "border-transparent bg-surface"}`}
+            >
+              {i + 1} {x.label}
+              <span className="mt-1 block text-xs text-ink-2">
+                {blockers.some((b) => b.step === x.id) ? "Needs attention" : ""}
+              </span>
+            </button>
+          ))}
+        </nav>
+        {(save.error || action.error || test.error) && (
+          <ErrorState error={save.error ?? action.error ?? test.error} />
+        )}
+        <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_300px]">
+          <div className="min-w-0">
+            <fieldset
+              disabled={busy || (d.state === "in_review" && step !== "publish")}
+              className="space-y-4"
+            >
+              {step === "describe" && (
+                <DescribeStep
+                  key={d.version}
+                  d={d}
+                  assembly={s}
+                  accepted={s.describeAccepted}
+                  onAccept={(fields) =>
+                    patch({ ...fields, describeAccepted: true })
+                  }
+                  onChange={(fields) => patch(fields)}
+                />
+              )}{" "}
+              {step === "knowledge" && (
+                <KnowledgeStep
+                  d={d}
+                  confirmed={s.confirmedRules}
+                  onConfirm={(key) =>
+                    patch({ confirmedRules: [...s.confirmedRules, key] })
+                  }
+                />
+              )}{" "}
+              {step === "data" && (
+                <DataStep
+                  d={d}
+                  mappings={s.mappings}
+                  onChange={(mappings) => patch({ mappings })}
+                  accessRequested={s.accessRequested}
+                  onRequestAccess={(id) =>
+                    patch({ accessRequested: [...s.accessRequested, id] })
+                  }
+                />
+              )}{" "}
+              {step === "logic" && (
+                <LogicStep
+                  d={d}
+                  conflict={s.conflict}
+                  onResolve={(conflict, reason) => patch({ conflict, reason })}
+                  chainAccepted={s.chainAccepted}
+                  onChain={() => patch({ chainAccepted: true })}
+                />
+              )}{" "}
+              {step === "test" && (
+                <TestStep
+                  results={s.tests}
+                  running={test.isPending}
+                  onRun={() => test.mutate()}
+                />
+              )}{" "}
+              {step === "publish" && (
+                <PublishStep
+                  d={d}
+                  blockers={blockers}
+                  assembly={s}
+                  pending={action.isPending}
+                  onSubmit={() => action.mutate({ path: `${base}:submit` })}
+                  onPublish={() => action.mutate({ path: `${base}:publish` })}
+                />
+              )}
+            </fieldset>
+            <div className="mt-6 flex justify-between">
+              <Button
+                disabled={step === "describe"}
+                onClick={() =>
+                  setStep(
+                    STEPS[
+                      Math.max(0, STEPS.findIndex((x) => x.id === step) - 1)
+                    ].id,
+                  )
+                }
+              >
+                Back
+              </Button>
+              {step !== "publish" && (
+                <Button
+                  onClick={() =>
+                    setStep(STEPS[STEPS.findIndex((x) => x.id === step) + 1].id)
+                  }
+                >
+                  Next: {STEPS[STEPS.findIndex((x) => x.id === step) + 1].label}
+                </Button>
+              )}
+            </div>
+          </div>
+          <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
+            <section className="rounded-lg border border-line bg-raised p-4">
+              <h2 className="text-sm font-semibold" aria-live="polite">
+                Readiness · {blockers.length} to do
+              </h2>
+              {readiness.error && <ErrorState error={readiness.error} />}
+              <ul className="mt-3 divide-y divide-line">
+                {blockers.map((b) => (
+                  <li
+                    key={b.id}
+                    className="flex items-start justify-between gap-2 py-3 text-xs"
+                  >
+                    <span>{b.text}</span>
+                    <Button size="sm" onClick={() => setStep(b.step)}>
+                      {b.fix || "Fix"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {readiness.data?.ready && (
+                <p className="mt-3 text-sm text-brand-strong">
+                  Ready to send for approval
+                </p>
+              )}
+            </section>
+            <section className="rounded-lg border border-line bg-raised p-4">
+              <h2 className="text-sm font-semibold">Live preview</h2>
+              <p className="mt-1 text-xs text-ink-2">
+                Runs this working copy on local test data.
+              </p>
+              <form
+                className="mt-3 space-y-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = new FormData(e.currentTarget);
+                  previewRun.mutate(String(form.get("question")));
+                }}
+              >
+                <input
+                  aria-label="Sample question"
+                  name="question"
+                  defaultValue="Can Priya take 5 days leave from 14 Dec then work from Dubai for 10 days?"
+                  className="w-full rounded border border-line p-2 text-xs"
+                />
+                <Button disabled={previewRun.isPending} size="sm">
+                  {previewRun.isPending ? "Running…" : "Run preview"}
+                </Button>
+              </form>
+              {previewRun.error && <ErrorState error={previewRun.error} />}
+            </section>
+            <section className="rounded-lg border border-line bg-raised p-4">
+              <h2 className="text-sm font-semibold">Agent proposals</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <select
+                  aria-label="Assembly agent"
+                  className="max-w-full rounded border border-line bg-raised p-2 text-xs"
+                  value={agent}
+                  onChange={(e) => setAgent(e.target.value)}
+                >
+                  {[
+                    "intake",
+                    "intent",
+                    "knowledge",
+                    "rule_compiler",
+                    "mapping",
+                    "logic",
+                    "test",
+                    "review",
+                    "triage",
+                  ].map((name) => (
+                    <option key={name} value={name}>
+                      {name.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size="sm"
+                  disabled={runAgent.isPending || d.state === "in_review"}
+                  onClick={() => runAgent.mutate()}
+                >
+                  Run agent
+                </Button>
+              </div>
+              <p role="status" className="mt-2 text-xs text-ink-2">
+                {agentEvents.status !== "idle"
+                  ? `Agent stream: ${agentEvents.status}`
+                  : "Deterministic local adapters"}
+              </p>
+              {runAgent.error && <ErrorState error={runAgent.error} />}
+              <ul className="mt-3 space-y-3">
+                {s.proposals.map((p) => (
+                  <li key={p.id} className="text-xs">
+                    <span className="font-medium">{p.agent}</span>
+                    <p className="mt-1">{p.reason}</p>
+                    <span className="mt-1 block text-info">
+                      {p.outcome === "open" ? "Suggested" : p.outcome}
+                    </span>
+                    {p.outcome === "open" && (
+                      <div className="mt-2 flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            action.mutate({ path: `/proposals/${p.id}:accept` })
+                          }
+                        >
+                          Accept
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            action.mutate({ path: `/proposals/${p.id}:reject` })
+                          }
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </aside>
+        </div>
+        {preview && (
+          <div className="mt-6">
+            <AnswerCard pkg={preview} />
+          </div>
+        )}
+      </div>
+    </PinnedKnowledgeProvider>
+  );
+}

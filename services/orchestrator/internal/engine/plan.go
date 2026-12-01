@@ -1,0 +1,207 @@
+package engine
+
+import (
+	"contextstudio/orchestrator/internal/gateway"
+	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/manifest"
+	"contextstudio/orchestrator/internal/rules"
+	"crypto/ed25519"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Plan struct {
+	M          manifest.Manifest
+	order      []int
+	programs   []rules.Program
+	conditions []rules.Program
+	chains     []rules.Program
+	output     rules.Program
+}
+type Engine struct {
+	gw       *gateway.Gateway
+	compiler rules.Compiler
+	key      ed25519.PublicKey
+	mu       sync.RWMutex
+	plans    map[string]map[string]*Plan
+	clock    func() time.Time
+}
+
+func New(gw *gateway.Gateway, c rules.Compiler, key ed25519.PublicKey) *Engine {
+	return &Engine{gw: gw, compiler: c, key: key, plans: map[string]map[string]*Plan{}, clock: time.Now}
+}
+func (e *Engine) Load(m manifest.Manifest) error {
+	if err := m.Verify(e.key); err != nil {
+		return err
+	}
+	p := &Plan{M: m}
+	indexes := map[string]int{}
+	for i, r := range m.Rules {
+		prg, err := e.compiler.Compile(r.CEL)
+		if err != nil {
+			return fmt.Errorf("rule %s: %w", r.ID, err)
+		}
+		p.programs = append(p.programs, prg)
+		indexes[r.ID] = i
+	}
+	for _, id := range m.Execution.Order {
+		p.order = append(p.order, indexes[id])
+	}
+	for _, c := range m.Conditions {
+		expr := c.When
+		if expr == "" {
+			expr = "true"
+		}
+		prg, err := e.compiler.Compile(expr)
+		if err != nil {
+			return fmt.Errorf("condition: %w", err)
+		}
+		p.conditions = append(p.conditions, prg)
+	}
+	for _, chain := range m.Chains {
+		program, err := e.compiler.Compile(chain.When)
+		if err != nil {
+			return fmt.Errorf("chain condition: %w", err)
+		}
+		p.chains = append(p.chains, program)
+	}
+	if m.Intent.OutputExpr != "" {
+		program, err := e.compiler.Compile(m.Intent.OutputExpr)
+		if err != nil {
+			return fmt.Errorf("output expression: %w", err)
+		}
+		p.output = program
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := e.validateGraph(p); err != nil {
+		return err
+	}
+	if e.plans[m.ContextID] == nil {
+		e.plans[m.ContextID] = map[string]*Plan{}
+	}
+	if old, ok := e.plans[m.ContextID][m.Version]; ok {
+		if old.M.Hash == m.Hash {
+			return nil
+		}
+		return errors.New("context versions are immutable; publish or test with a new version")
+	}
+	e.plans[m.ContextID][m.Version] = p
+	return nil
+}
+func permitted(m manifest.Manifest, p identity.Principal) bool {
+	domain := false
+	for _, d := range m.Governance.Domains {
+		if p.HasDomain(d) {
+			domain = true
+		}
+	}
+	return domain && p.HasRole(m.Governance.Callers...)
+}
+func versionLess(a, b string) bool {
+	aa := strings.Split(strings.SplitN(a, "-", 2)[0], ".")
+	bb := strings.Split(strings.SplitN(b, "-", 2)[0], ".")
+	for i := 0; i < 3; i++ {
+		x, _ := strconv.Atoi(aa[i])
+		y, _ := strconv.Atoi(bb[i])
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
+func (e *Engine) Contexts(p identity.Principal) []manifest.Manifest {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	out := []manifest.Manifest{}
+	for _, versions := range e.plans {
+		var best *Plan
+		for _, plan := range versions {
+			if plan.M.Status == "live" && permitted(plan.M, p) && plan.M.Governance.EffectiveFrom <= e.clock().UTC().Format("2006-01-02") && (best == nil || versionLess(best.M.Version, plan.M.Version)) {
+				best = plan
+			}
+		}
+		if best != nil {
+			out = append(out, best.M)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ContextID < out[j].ContextID })
+	return out
+}
+func (e *Engine) resolve(id string, req Request, p identity.Principal) (*Plan, error) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	versions, ok := e.plans[id]
+	if !ok {
+		return nil, ErrUnknownContext
+	}
+	var best *Plan
+	for v, plan := range versions {
+		if req.Version != "" && v != req.Version {
+			continue
+		}
+		if req.Mode != "test" && plan.M.Status != "live" {
+			continue
+		}
+		if plan.M.Status == "test" && req.Version == "" {
+			continue
+		}
+		if !permitted(plan.M, p) {
+			continue
+		}
+		if req.Mode != "test" && plan.M.Governance.EffectiveFrom > e.clock().UTC().Format("2006-01-02") {
+			continue
+		}
+		if best == nil || versionLess(best.M.Version, v) {
+			best = plan
+		}
+	}
+	if best == nil {
+		return nil, ErrUnknownContext
+	}
+	return best, nil
+}
+func (e *Engine) validateGraph(candidate *Plan) error {
+	graph := map[string]*Plan{}
+	for _, versions := range e.plans {
+		for _, p := range versions {
+			graph[p.M.ContextID+"@"+p.M.Version] = p
+		}
+	}
+	graph[candidate.M.ContextID+"@"+candidate.M.Version] = candidate
+	var visit func(string, int, map[string]bool) error
+	visit = func(key string, depth int, path map[string]bool) error {
+		if depth > 2 {
+			return errors.New("Context chain depth exceeds 2")
+		}
+		if path[key] {
+			return errors.New("Context chain cycle")
+		}
+		p := graph[key]
+		if p == nil {
+			return nil
+		}
+		next := map[string]bool{}
+		for k, v := range path {
+			next[k] = v
+		}
+		next[key] = true
+		for _, c := range p.M.Chains {
+			if err := visit(c.ContextID+"@"+c.Version, depth+1, next); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for key := range graph {
+		if err := visit(key, 0, map[string]bool{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

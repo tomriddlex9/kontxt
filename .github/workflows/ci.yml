@@ -1,0 +1,61 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version-file: .node-version}
+      - uses: astral-sh/setup-uv@v6
+        with: {enable-cache: true, version: "0.12.18"}
+      - run: node tools/codegen/generate.mjs --check
+      - run: uv sync --project services/studio --extra dev --frozen
+      - run: uv run --project services/studio python tools/codegen/validate.py
+      - run: python3 tools/check-secrets.py
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: {version: 10.15.0}
+      - uses: actions/setup-node@v4
+        with: {node-version-file: .node-version, cache: pnpm}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint && pnpm typecheck && pnpm test && pnpm build
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: {enable-cache: true, version: "0.12.18"}
+      - run: uv sync --project services/studio --extra dev --frozen
+      - run: uv run --project services/studio ruff check services/studio
+      - run: uv run --project services/studio pytest services/studio/tests
+  orchestrator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/orchestrator/go.mod
+          cache-dependency-path: services/orchestrator/go.sum
+      - run: go vet ./... && go test -race ./...
+        working-directory: services/orchestrator
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: node tools/dev/setup.mjs && node tools/dev/export-data.mjs && node tools/dev/sign-manifests.mjs
+      - run: docker compose --env-file .env -f infra/docker-compose.yml build
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"

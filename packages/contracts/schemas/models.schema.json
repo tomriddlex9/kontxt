@@ -1,0 +1,2628 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://context-studio.local/contracts/models.schema.json",
+  "title": "Context Studio shared models",
+  "$defs": {
+    "Domain": {
+      "type": "string",
+      "enum": [
+        "HR",
+        "Finance",
+        "IT"
+      ]
+    },
+    "ContextState": {
+      "type": "string",
+      "enum": [
+        "suggested",
+        "draft",
+        "in_review",
+        "live",
+        "needs_attention",
+        "expiring",
+        "retired"
+      ]
+    },
+    "OutcomeType": {
+      "type": "string",
+      "enum": [
+        "eligibility",
+        "value",
+        "classification",
+        "checklist"
+      ]
+    },
+    "KpPin": {
+      "type": "object",
+      "properties": {
+        "kpId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "ruleIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "kpId",
+        "version",
+        "ruleIds"
+      ],
+      "additionalProperties": false
+    },
+    "Context": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ContextState"
+        },
+        "version": {
+          "type": "string"
+        },
+        "liveVersion": {
+          "type": "string"
+        },
+        "outcomeType": {
+          "$ref": "#/$defs/OutcomeType"
+        },
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "askers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "callers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KpPin"
+          }
+        },
+        "dataProducts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "examples": {
+          "type": "object",
+          "properties": {
+            "pass": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pass",
+            "total"
+          ],
+          "additionalProperties": false
+        },
+        "cantDecideRate": {
+          "type": "number"
+        },
+        "answers7d": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "reviewBy": {
+          "type": "string"
+        },
+        "suggestedFrom": {
+          "type": "string",
+          "enum": [
+            "egress",
+            "handoff"
+          ]
+        },
+        "suggestedReason": {
+          "type": "string"
+        },
+        "needsAttention": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "question",
+        "domain",
+        "owner",
+        "state",
+        "version",
+        "outcomeType",
+        "outcomes",
+        "inputs",
+        "askers",
+        "callers",
+        "pins",
+        "dataProducts",
+        "examples",
+        "cantDecideRate",
+        "answers7d",
+        "reviewBy"
+      ],
+      "additionalProperties": false
+    },
+    "KpParam": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "KpRule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "when": {
+          "type": "string"
+        },
+        "then": {
+          "type": "string"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KpParam"
+          }
+        },
+        "exceptions": {
+          "type": "string"
+        },
+        "appliesWhen": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "cel": {
+          "type": "string"
+        },
+        "compile": {
+          "type": "string",
+          "enum": [
+            "confirmed",
+            "auto",
+            "check"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "n",
+        "when",
+        "then",
+        "params",
+        "appliesWhen",
+        "page",
+        "compile"
+      ],
+      "additionalProperties": false
+    },
+    "KpVersion": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "sample": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version",
+        "note",
+        "by",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "Kp": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "live",
+            "in_review",
+            "retired"
+          ]
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "reviewBy": {
+          "type": "string"
+        },
+        "rulesTraced": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "businessContext": {
+          "type": "string"
+        },
+        "scopeIn": {
+          "type": "string"
+        },
+        "scopeOut": {
+          "type": "string"
+        },
+        "stakeholders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "preconditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KpRule"
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "businessInfo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KpVersion"
+          }
+        },
+        "receivedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "domain",
+        "owner",
+        "version",
+        "state",
+        "confidence",
+        "reviewBy",
+        "rulesTraced",
+        "businessContext",
+        "scopeIn",
+        "scopeOut",
+        "stakeholders",
+        "preconditions",
+        "rules",
+        "thresholds",
+        "businessInfo",
+        "versions",
+        "receivedAt"
+      ],
+      "additionalProperties": false
+    },
+    "Field": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "date",
+            "enum",
+            "number",
+            "text",
+            "bool",
+            "id"
+          ]
+        },
+        "pii": {
+          "type": "boolean"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "samples",
+        "description"
+      ],
+      "additionalProperties": false
+    },
+    "DataTable": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Field"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "fields"
+      ],
+      "additionalProperties": false
+    },
+    "DataProduct": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "system": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "granted",
+            "test",
+            "none",
+            "requested"
+          ]
+        },
+        "freshness": {
+          "type": "string"
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DataTable"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "system",
+        "owner",
+        "access",
+        "freshness",
+        "tables"
+      ],
+      "additionalProperties": false
+    },
+    "MappingStatus": {
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "suggested",
+        "unmapped",
+        "rejected"
+      ]
+    },
+    "MappingTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "field"
+            },
+            "fieldId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "fieldId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "derived"
+            },
+            "expr": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "expr",
+            "from"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "question"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "GlossaryTerm": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "date",
+            "enum",
+            "number",
+            "text",
+            "bool",
+            "id"
+          ]
+        },
+        "sourceKps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "target": {
+          "$ref": "#/$defs/MappingTarget"
+        },
+        "status": {
+          "$ref": "#/$defs/MappingStatus"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reuse": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "sourceKps",
+        "target",
+        "status",
+        "reason",
+        "reuse"
+      ],
+      "additionalProperties": false
+    },
+    "StepStatus": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "warn",
+        "fail",
+        "skip"
+      ]
+    },
+    "TraceStep": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string"
+        },
+        "req": {
+          "type": "integer"
+        },
+        "ms": {
+          "type": "number"
+        },
+        "status": {
+          "$ref": "#/$defs/StepStatus"
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "n",
+        "label",
+        "req",
+        "ms",
+        "status",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "OutcomeValue": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "yes_with_conditions",
+        "no",
+        "cant_decide"
+      ]
+    },
+    "Run": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "caller": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "test"
+          ]
+        },
+        "question": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/OutcomeValue"
+        },
+        "latencyMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "contextId",
+        "version",
+        "at",
+        "caller",
+        "mode",
+        "question",
+        "outcome",
+        "latencyMs"
+      ],
+      "additionalProperties": false
+    },
+    "InboxItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string",
+          "enum": [
+            "needs",
+            "waiting",
+            "done"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "review",
+            "policy_changed",
+            "cant_decide",
+            "access",
+            "approval",
+            "expiring",
+            "feedback",
+            "suggested"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "href": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "group",
+        "kind",
+        "title",
+        "reason",
+        "action",
+        "href",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "Employee": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "employmentType": {
+          "type": "string",
+          "enum": [
+            "Full-time",
+            "Contract"
+          ]
+        },
+        "dateOfJoining": {
+          "type": "string"
+        },
+        "serviceDays": {
+          "type": "integer"
+        },
+        "plBalance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remoteDaysUsed": {
+          "type": "integer"
+        },
+        "laptopVpn": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manager": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "role",
+        "employmentType",
+        "dateOfJoining",
+        "serviceDays",
+        "plBalance",
+        "remoteDaysUsed",
+        "laptopVpn",
+        "manager"
+      ],
+      "additionalProperties": false
+    },
+    "AppUser": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "employeeId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mustChangePassword": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "name",
+        "employeeId",
+        "roles",
+        "domains",
+        "mustChangePassword"
+      ],
+      "additionalProperties": false
+    },
+    "ContextPackage": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "context": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "outcome": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/OutcomeType"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "answered",
+                "not_applicable",
+                "cant_decide"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kp": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "met",
+                  "not_met",
+                  "missing",
+                  "skipped"
+                ]
+              },
+              "page": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "kp",
+              "text",
+              "status",
+              "page"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "term": {
+                "type": "string"
+              },
+              "value": {},
+              "unit": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "as_of": {
+                "type": "string"
+              },
+              "cached": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "term",
+              "value",
+              "source",
+              "as_of",
+              "cached"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fact": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fact",
+              "owner"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kp": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "page": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kp",
+              "version",
+              "page"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "trace_id": {
+          "type": "string"
+        },
+        "wording": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TraceStep"
+          }
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "caller_id": {
+          "type": "string"
+        },
+        "caller_kind": {
+          "type": "string",
+          "enum": [
+            "user",
+            "app",
+            "agent"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "test"
+          ]
+        }
+      },
+      "required": [
+        "run_id",
+        "context",
+        "outcome",
+        "conditions",
+        "rules",
+        "facts",
+        "missing",
+        "citations",
+        "trace_id",
+        "steps",
+        "inputs"
+      ],
+      "additionalProperties": false
+    },
+    "Blocker": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "step": {
+          "type": "string",
+          "enum": [
+            "describe",
+            "knowledge",
+            "data",
+            "logic",
+            "test",
+            "publish"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "step",
+        "text",
+        "fix",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "Readiness": {
+      "type": "object",
+      "properties": {
+        "blockers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Blocker"
+          }
+        },
+        "ready": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "blockers",
+        "ready"
+      ],
+      "additionalProperties": false
+    },
+    "Proposal": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "reason": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "open",
+            "accepted",
+            "changed",
+            "rejected"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "subject",
+        "payload",
+        "reason",
+        "confidence",
+        "outcome"
+      ],
+      "additionalProperties": false
+    },
+    "Bootstrap": {
+      "type": "object",
+      "properties": {
+        "contexts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Context"
+          }
+        },
+        "kps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Kp"
+          }
+        },
+        "dataProducts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DataProduct"
+          }
+        },
+        "glossary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GlossaryTerm"
+          }
+        },
+        "employees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Employee"
+          }
+        },
+        "inbox": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InboxItem"
+          }
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Run"
+          }
+        },
+        "user": {
+          "$ref": "#/$defs/AppUser"
+        }
+      },
+      "required": [
+        "contexts",
+        "kps",
+        "dataProducts",
+        "glossary",
+        "employees",
+        "inbox",
+        "runs",
+        "user"
+      ],
+      "additionalProperties": false
+    },
+    "ApiError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "trace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "ManifestRule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kp": {
+          "type": "string"
+        },
+        "kp_version": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "cel": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "precondition",
+            "rule",
+            "exception"
+          ]
+        },
+        "on_fail": {
+          "type": "string",
+          "enum": [
+            "no",
+            "cant_decide"
+          ]
+        },
+        "explain": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kp",
+        "kp_version",
+        "text",
+        "cel",
+        "page",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "ManifestBinding": {
+      "type": "object",
+      "properties": {
+        "term_id": {
+          "type": "string"
+        },
+        "fact": {
+          "type": "string"
+        },
+        "var": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "expr": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact",
+        "var",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "Manifest": {
+      "type": "object",
+      "properties": {
+        "context_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "live",
+            "test"
+          ]
+        },
+        "manifest_hash": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "intent": {
+          "type": "object",
+          "properties": {
+            "outcome_type": {
+              "$ref": "#/$defs/OutcomeType"
+            },
+            "input_schema": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "output_expr": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome_type",
+            "input_schema"
+          ],
+          "additionalProperties": false
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ManifestRule"
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ManifestBinding"
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "when": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "policy": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "policy"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "data_products": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "governance": {
+          "type": "object",
+          "properties": {
+            "callers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "domains": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "effective_from": {
+              "type": "string"
+            },
+            "review_by": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "callers",
+            "domains",
+            "effective_from",
+            "review_by"
+          ],
+          "additionalProperties": false
+        },
+        "execution": {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "order"
+          ],
+          "additionalProperties": false
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "left": {
+                "type": "string"
+              },
+              "right": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "left",
+              "right"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "chains": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "when": {
+                "type": "string"
+              },
+              "context_id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "when",
+              "context_id",
+              "version"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "context_id",
+        "name",
+        "version",
+        "status",
+        "manifest_hash",
+        "signature",
+        "intent",
+        "rules",
+        "bindings",
+        "conditions",
+        "data_products",
+        "governance",
+        "execution",
+        "relationships",
+        "chains"
+      ],
+      "additionalProperties": false
+    },
+    "EgressEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "specversion": {
+              "const": "1.0"
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "kp.version.published"
+            },
+            "source": {
+              "const": "helio-kp"
+            },
+            "time": {
+              "type": "string"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "kp": {
+                  "$ref": "#/$defs/Kp"
+                }
+              },
+              "required": [
+                "kp"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "type",
+            "source",
+            "time",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "specversion": {
+              "const": "1.0"
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "kp.version.retired"
+            },
+            "source": {
+              "const": "helio-kp"
+            },
+            "time": {
+              "type": "string"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "kp_id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kp_id",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "type",
+            "source",
+            "time",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "specversion": {
+              "const": "1.0"
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "kp.review_by.changed"
+            },
+            "source": {
+              "const": "helio-kp"
+            },
+            "time": {
+              "type": "string"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "kp_id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "review_by": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kp_id",
+                "version",
+                "review_by"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "type",
+            "source",
+            "time",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "specversion": {
+              "const": "1.0"
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "handoff.created"
+            },
+            "source": {
+              "const": "helio-kp"
+            },
+            "time": {
+              "type": "string"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "domain": {
+                  "$ref": "#/$defs/Domain"
+                },
+                "pins": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/KpPin"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "domain",
+                "pins"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "type",
+            "source",
+            "time",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Mapping": {
+      "type": "object",
+      "properties": {
+        "termId": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/MappingTarget"
+        },
+        "status": {
+          "$ref": "#/$defs/MappingStatus"
+        },
+        "manual": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "termId",
+        "target",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "Example": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "expected": {
+          "$ref": "#/$defs/OutcomeValue"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "covers": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "input",
+        "expected"
+      ],
+      "additionalProperties": false
+    },
+    "ExampleResult": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "expected": {
+          "$ref": "#/$defs/OutcomeValue"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "covers": {
+          "type": "string"
+        },
+        "actual": {
+          "$ref": "#/$defs/OutcomeValue"
+        },
+        "pass": {
+          "type": "boolean"
+        },
+        "ms": {
+          "type": "number"
+        },
+        "headline": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "input",
+        "expected",
+        "actual",
+        "pass",
+        "ms",
+        "headline"
+      ],
+      "additionalProperties": false
+    },
+    "TestResults": {
+      "type": "object",
+      "properties": {
+        "pass": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExampleResult"
+          }
+        },
+        "coverage": {
+          "type": "object",
+          "properties": {
+            "complete": {
+              "type": "boolean"
+            },
+            "rules": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "outcomes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            }
+          },
+          "required": [
+            "complete",
+            "rules",
+            "outcomes"
+          ],
+          "additionalProperties": false
+        },
+        "artifactHash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pass",
+        "total",
+        "results",
+        "coverage",
+        "artifactHash"
+      ],
+      "additionalProperties": false
+    },
+    "Approval": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "approverId": {
+          "type": "string"
+        },
+        "approverName": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "context_owner",
+            "policy_owner",
+            "data_owner"
+          ]
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "result": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested"
+          ]
+        },
+        "comment": {
+          "type": "string"
+        },
+        "decidedAt": {
+          "type": "string"
+        },
+        "artifactHash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "contextId",
+        "version",
+        "approverId",
+        "approverName",
+        "role",
+        "scope",
+        "result",
+        "artifactHash"
+      ],
+      "additionalProperties": false
+    },
+    "AssemblyState": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer"
+        },
+        "describeAccepted": {
+          "type": "boolean"
+        },
+        "confirmedRules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mappings": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Mapping"
+          }
+        },
+        "accessRequested": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "accessGrants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "test": {
+                "type": "string",
+                "enum": [
+                  "granted",
+                  "declined"
+                ]
+              },
+              "live": {
+                "type": "string",
+                "enum": [
+                  "granted",
+                  "declined"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "conflict": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chainAccepted": {
+          "type": "boolean"
+        },
+        "tests": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TestResults"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "submitted": {
+          "type": "boolean"
+        },
+        "steps": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Example"
+          }
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Approval"
+          }
+        },
+        "proposals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Proposal"
+          }
+        },
+        "readiness": {
+          "$ref": "#/$defs/Readiness"
+        }
+      },
+      "required": [
+        "revision",
+        "describeAccepted",
+        "confirmedRules",
+        "mappings",
+        "accessRequested",
+        "accessGrants",
+        "conflict",
+        "chainAccepted",
+        "tests",
+        "submitted",
+        "steps",
+        "examples",
+        "approvals",
+        "proposals"
+      ],
+      "additionalProperties": false
+    },
+    "ContextDetail": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ContextState"
+        },
+        "version": {
+          "type": "string"
+        },
+        "liveVersion": {
+          "type": "string"
+        },
+        "outcomeType": {
+          "$ref": "#/$defs/OutcomeType"
+        },
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "askers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "callers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KpPin"
+          }
+        },
+        "dataProducts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "examples": {
+          "type": "object",
+          "properties": {
+            "pass": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pass",
+            "total"
+          ],
+          "additionalProperties": false
+        },
+        "cantDecideRate": {
+          "type": "number"
+        },
+        "answers7d": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "reviewBy": {
+          "type": "string"
+        },
+        "suggestedFrom": {
+          "type": "string",
+          "enum": [
+            "egress",
+            "handoff"
+          ]
+        },
+        "suggestedReason": {
+          "type": "string"
+        },
+        "needsAttention": {
+          "type": "string"
+        },
+        "assembly": {
+          "$ref": "#/$defs/AssemblyState"
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "state": {
+                "$ref": "#/$defs/ContextState"
+              }
+            },
+            "required": [
+              "version",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "question",
+        "domain",
+        "owner",
+        "state",
+        "version",
+        "outcomeType",
+        "outcomes",
+        "inputs",
+        "askers",
+        "callers",
+        "pins",
+        "dataProducts",
+        "examples",
+        "cantDecideRate",
+        "answers7d",
+        "reviewBy",
+        "assembly",
+        "versions"
+      ],
+      "additionalProperties": false
+    },
+    "Settings": {
+      "type": "object",
+      "properties": {
+        "reviewDays": {
+          "type": "integer"
+        },
+        "maxChainDepth": {
+          "type": "integer"
+        },
+        "autoAcceptRegistryMappings": {
+          "type": "boolean"
+        },
+        "agentsEnabled": {
+          "type": "boolean"
+        },
+        "egressEnabled": {
+          "type": "boolean"
+        },
+        "agentAdapter": {
+          "type": "string",
+          "enum": [
+            "deterministic-development"
+          ]
+        }
+      },
+      "required": [
+        "reviewDays",
+        "maxChainDepth",
+        "autoAcceptRegistryMappings",
+        "agentsEnabled",
+        "egressEnabled",
+        "agentAdapter"
+      ],
+      "additionalProperties": false
+    },
+    "ServiceHealth": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok"
+          ]
+        },
+        "storage": {
+          "type": "string",
+          "enum": [
+            "connected"
+          ]
+        },
+        "agentAdapter": {
+          "type": "string",
+          "enum": [
+            "deterministic-development"
+          ]
+        },
+        "productionIntegrations": {
+          "const": false
+        },
+        "runsStored": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "storage",
+        "agentAdapter",
+        "productionIntegrations",
+        "runsStored"
+      ],
+      "additionalProperties": false
+    },
+    "AuditEvent": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "actor": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "objectRef": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "previousHash": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "object",
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "id",
+        "actor",
+        "action",
+        "objectRef",
+        "at",
+        "previousHash",
+        "hash",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "AdminUser": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "employeeId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mustChangePassword": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "name",
+        "employeeId",
+        "roles",
+        "domains",
+        "mustChangePassword",
+        "active"
+      ],
+      "additionalProperties": false
+    },
+    "AccessRequest": {
+      "type": "object",
+      "properties": {
+        "contextId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "productId": {
+          "type": "string"
+        },
+        "productName": {
+          "type": "string"
+        },
+        "env": {
+          "type": "string",
+          "enum": [
+            "live"
+          ]
+        },
+        "requestedBy": {
+          "type": "string"
+        },
+        "approverId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "contextId",
+        "version",
+        "productId",
+        "productName",
+        "env",
+        "requestedBy",
+        "approverId"
+      ],
+      "additionalProperties": false
+    },
+    "AgentRun": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "done",
+            "failed"
+          ]
+        },
+        "adapter": {
+          "const": "deterministic-development"
+        },
+        "proposals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Proposal"
+          }
+        },
+        "workflowId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "status",
+        "adapter",
+        "proposals"
+      ],
+      "additionalProperties": false
+    },
+    "AgentRunSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "done",
+            "failed"
+          ]
+        },
+        "at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "contextId",
+        "version",
+        "status",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "EgressEventSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "kpId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "quarantined",
+            "duplicate"
+          ]
+        },
+        "at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "status",
+        "at"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

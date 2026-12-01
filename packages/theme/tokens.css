@@ -1,0 +1,49 @@
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* Surfaces */
+  --color-canvas: #f5f1ea;
+  --color-surface: #fcfaf6;
+  --color-raised: #ffffff;
+  --color-sunken: #eee8de;
+
+  /* Lines */
+  --color-line: #e3dccf;
+  --color-line-strong: #cfc5b4;
+
+  /* Ink */
+  --color-ink: #15161c;
+  --color-ink-2: #5a564e;
+  --color-ink-3: #8b857a;
+
+  /* Sidebar (Helio navy) */
+  --color-nav: #121319;
+  --color-nav-2: #1b1d26;
+  --color-nav-line: #262935;
+  --color-nav-ink: #e9e6df;
+  --color-nav-ink-2: #9a978f;
+
+  /* Accent: Helio star green */
+  --color-brand: #34c76f;
+  --color-brand-strong: #1f9a50;
+  --color-brand-ink: #0f5a2d;
+  --color-brand-wash: #e4f4e8;
+
+  /* Status */
+  --color-warn: #a86a12;
+  --color-warn-wash: #f8ecd6;
+  --color-bad: #b83a26;
+  --color-bad-wash: #f8e3dd;
+  --color-info: #2e5bc9;
+  --color-info-wash: #e5ecfa;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  --shadow-pop: 0 1px 2px rgb(21 22 28 / 0.06), 0 8px 24px -6px rgb(21 22 28 / 0.14);
+
+  --animate-trace: trace-in 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
