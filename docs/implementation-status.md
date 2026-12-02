@@ -58,7 +58,7 @@ This records the local implementation and its verification. The product architec
 
 ## Explicitly deferred by approved scope
 
-The latest [UI review](ui-improvement-plan.md) corrects sticky/mobile navigation, saved-run labels and pagination, Ask presentation/retry behavior, catalog filtering and Knowledge status navigation. The complete local gate passes with 85 frontend tests and 136 Studio tests; all 21 production browser scenarios and the 150-story accessibility audit pass.
+The latest [UI review](ui-improvement-plan.md) corrects sticky/mobile navigation, saved-run labels and pagination, Ask presentation/retry behavior, catalog filtering and Knowledge status navigation. The local checks pass with 85 frontend tests and 137 Studio tests; all 21 production browser scenarios and the 150-story accessibility audit pass. The PR's CodeQL finding in mapping sample parsing is addressed with an exact calculation allowlist and a regression test.
 
 Cloud infrastructure, directory SSO, real Helio/Event Hubs access, production data connectors and CDC feeds, external email/Teams delivery, private production model endpoints, managed-key/WORM cloud storage, organizational review and production deployment. Local adapters are identified accurately and do not claim these integrations. Human pilot/review and production penetration/capacity assessments require the relevant organization and environment.
 

@@ -1,5 +1,4 @@
 """Authorize a candidate mapping and evaluate it through the Go test gateway."""
-import re
 from datetime import date
 
 import httpx
@@ -74,10 +73,13 @@ def sample_mapping(db: Session, settings: Settings, actor: User, context_id: str
             if expression == "today - date_of_joining" and source == "hris" and field["name"] == "date_of_joining":
                 function = "days_since"
             else:
-                match = re.fullmatch(r"(days_since|working_days_until)\(([^)]+)\)", expression)
-                if not match or match[2] not in {field_id, f"{source}.{field['name']}"}:
+                supported = {f"{name}({argument})": name
+                             for name in ("days_since", "working_days_until")
+                             for argument in (field_id, f"{source}.{field['name']}")}
+                selected = supported.get(expression)
+                if selected is None:
                     fail(422, "unsupported_calculation", "Use days_since or working_days_until with this exact catalog date field")
-                function = match[1]
+                function = selected
             binding.update(source="derived", expr=f"{function}({source}.{field['name']})")
             binding.pop("field")
         access = [{"data_product": source, "mode": "test", "fields": [field["name"]]}]

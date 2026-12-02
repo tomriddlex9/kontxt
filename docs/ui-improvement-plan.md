@@ -48,6 +48,7 @@ Run formatting, lint, types, unit tests, production build, targeted desktop/mobi
 - Full-page WCAG checks passed for login and the eight principal application routes. Desktop (1440 px) and phone (375 px) screenshot review found no page overflow across the eight routes. The short-screen drawer was checked at 375 × 400 px.
 - The final production app remains available at `http://localhost:3000`. No shared schemas, generated fixtures, outcome evaluation or authorization boundaries changed in this UI pass.
 - Initial remote PR checks exposed GitHub's anonymous API rate limit in Buf setup. The action now uses the workflow's existing read-only GitHub token. JavaScript/TypeScript, Python and Go CodeQL analysis passed on the initial UI commit.
+- The PR's CodeQL result reported a high-severity regular-expression finding in candidate mapping samples. Replaced parsing with an exact function/field allowlist, retaining all supported calculations and rejecting malformed or long repeated inputs before any gateway call. All 137 Studio tests, including actual PostgreSQL checks and the new regression, pass; Ruff and strict mypy pass, and Studio/worker images rebuild successfully.
 
 ## Remaining integration and human acceptance
 

@@ -101,3 +101,36 @@ def test_mapping_sample_unavailable_upstream_does_not_save_evidence(client, monk
     with client.app.state.session_factory() as db:
         assert db.scalar(select(func.count(AuditEvent.id))) == audits
         assert db.get(VersionRecord, f"ctx_wfa@{detail['version']}").assembly["tests"] is None
+
+
+def test_derived_sample_calculations_require_exact_catalog_arguments(client, monkeypatch):
+    admin = login(client)
+    detail = working_copy(client, admin)
+    route = f"/v1/contexts/ctx_wfa/versions/{detail['version']}/bindings/g_tenure:sample"
+    calls = []
+
+    def sample(*args, **kwargs):
+        calls.append(kwargs["json"])
+        return httpx.Response(200, json={"source": "hris.date_of_joining", "available": True,
+                              "value": 365, "masked": False, "cached": False})
+
+    monkeypatch.setattr("app.application.mapping_samples.httpx.post", sample)
+    for function in ("days_since", "working_days_until"):
+        for argument in ("hris.employee.date_of_joining", "hris.date_of_joining"):
+            response = client.post(route, headers=admin, json={"employeeId": "E1042", "target": {
+                "kind": "derived", "expr": f"{function}({argument})", "from": "hris.employee.date_of_joining"}})
+            assert response.status_code == 200
+            assert calls[-1]["binding"]["expr"] == f"{function}(hris.date_of_joining)"
+    for expression in (
+        "days_since(" + "days_since((" * 5000,
+        "days_since(hris.date_of_joining))",
+        "days_since(leave.start_date)",
+        "days_since( hris.date_of_joining)",
+        "working_days_until(hris.date_of_joining) trailing",
+    ):
+        count = len(calls)
+        response = client.post(route, headers=admin, json={"employeeId": "E1042", "target": {
+            "kind": "derived", "expr": expression, "from": "hris.employee.date_of_joining"}})
+        assert response.status_code == 422
+        assert response.json()["code"] == "unsupported_calculation"
+        assert len(calls) == count
