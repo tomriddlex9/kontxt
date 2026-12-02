@@ -47,6 +47,7 @@ Run formatting, lint, types, unit tests, production build, targeted desktop/mobi
 - All 150 unique Storybook states passed the full-body WCAG audit. The combined component selector passed all 31 accessibility and keyboard checks.
 - Full-page WCAG checks passed for login and the eight principal application routes. Desktop (1440 px) and phone (375 px) screenshot review found no page overflow across the eight routes. The short-screen drawer was checked at 375 × 400 px.
 - The final production app remains available at `http://localhost:3000`. No shared schemas, generated fixtures, outcome evaluation or authorization boundaries changed in this UI pass.
+- Initial remote PR checks exposed GitHub's anonymous API rate limit in Buf setup. The action now uses the workflow's existing read-only GitHub token. JavaScript/TypeScript, Python and Go CodeQL analysis passed on the initial UI commit.
 
 ## Remaining integration and human acceptance
 
