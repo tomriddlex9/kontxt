@@ -103,7 +103,7 @@ def login(db: Session, settings: Settings, email: str, password: str, address: s
     return {"session_token": token, "user": public_user(user)}
 
 
-def access_token(user: User, settings: Settings, *, mode: str | None = None) -> str:
+def access_token(user: User, settings: Settings, *, mode: str | None = None, preview_subject: User | None = None) -> str:
     try:
         key = settings.access_private_key_path.read_bytes()
     except OSError:
@@ -115,6 +115,16 @@ def access_token(user: User, settings: Settings, *, mode: str | None = None) -> 
               "exp": current + timedelta(minutes=5), "jti": uuid.uuid4().hex}
     if mode:
         claims["mode"] = mode
+    if preview_subject:
+        if mode or not ({"admin", "domain_admin", "context_owner", "reviewer"} & set(user.roles)):
+            fail(403, "preview_forbidden", "Only a Context owner or authorized reviewer can preview an asker")
+        if not preview_subject.active or preview_subject.must_change_password or "asker" not in preview_subject.roles or not preview_subject.employee_id:
+            fail(403, "preview_subject_unavailable", "Preview requires an active asker with a usable employee account")
+        scopes = set(preview_subject.domains) if "admin" in user.roles else set(preview_subject.domains) & set(user.domains)
+        if not scopes:
+            fail(403, "preview_domain_forbidden", "The selected employee is outside your permitted domains")
+        claims.update(employee_id=preview_subject.employee_id, roles=["asker"], domains=sorted(scopes),
+                      preview_as=preview_subject.id, preview=True)
     return jwt.encode(claims, key, algorithm="EdDSA", headers={"kid": "local-access"})
 
 

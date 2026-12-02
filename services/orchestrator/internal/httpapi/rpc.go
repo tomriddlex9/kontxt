@@ -11,6 +11,7 @@ import (
 	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/principals"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -24,7 +25,15 @@ func (s *Server) rpcHandler() (string, http.Handler) {
 		return func(ctx context.Context, request connect.AnyRequest) (connect.AnyResponse, error) {
 			p, err := s.authenticate(request.Header().Get("Authorization"))
 			if err != nil {
-				return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("Sign in before running a Context"))
+				code := connect.CodeUnauthenticated
+				if errors.Is(err, principals.ErrUnavailable) {
+					code = connect.CodeUnavailable
+				} else if errors.Is(err, principals.ErrDenied) {
+					code = connect.CodePermissionDenied
+				} else if errors.Is(err, principals.ErrRateLimited) {
+					code = connect.CodeResourceExhausted
+				}
+				return nil, connect.NewError(code, errors.New("Access token or machine grant is unavailable, invalid, or rate limited"))
 			}
 			return next(context.WithValue(ctx, principalKey{}, p), request)
 		}

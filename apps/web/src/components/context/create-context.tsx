@@ -44,9 +44,9 @@ export function CreateContext({
   );
   const router = useRouter();
   const refresh = useRefreshWorkspace();
-  const { kps } = useWorkspace();
+  const { kps, contexts } = useWorkspace();
   const [selected, setSelected] = useState<string[]>([]);
-  const [template, setTemplate] = useState("leave_eligibility");
+  const [template, setTemplate] = useState("ctx_wfa");
   const [error, setError] = useState<unknown>();
   const [pending, setPending] = useState(false);
   const create = async () => {
@@ -55,8 +55,14 @@ export function CreateContext({
       const result = await api<Context>(
         "/contexts",
         json({
-          name: mode === "template" ? "Leave eligibility" : text,
-          question: text,
+          name:
+            mode === "template"
+              ? `${contexts.find((c) => c.id === template)?.name ?? "Context"} working copy`
+              : text,
+          question:
+            mode === "template"
+              ? (contexts.find((c) => c.id === template)?.question ?? text)
+              : text,
           source:
             mode === "sentence"
               ? "question"
@@ -96,7 +102,7 @@ export function CreateContext({
               </Dialog.Description>
             </div>
             <Dialog.Close
-              className="rounded p-1 text-ink-3 hover:bg-sunken hover:text-ink"
+              className="rounded p-1 text-ink-2 hover:bg-sunken hover:text-ink"
               aria-label="Close"
             >
               <X className="size-4" />
@@ -151,13 +157,17 @@ export function CreateContext({
                 Template
                 <select
                   className="ml-2 rounded border border-line bg-raised p-2"
+                  aria-label="Template"
                   value={template}
                   onChange={(e) => setTemplate(e.target.value)}
                 >
-                  <option value="leave_eligibility">Leave eligibility</option>
-                  <option value="work_abroad">
-                    Work from abroad after leave
-                  </option>
+                  {contexts
+                    .filter((c) => c.state !== "retired")
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
                 </select>
               </label>
             )}

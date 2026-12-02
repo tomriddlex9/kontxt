@@ -13,7 +13,7 @@ export function WorkspaceProvider({
   children: ReactNode;
 }) {
   const query = useQuery({
-    queryKey: ["bootstrap"],
+    queryKey: ["bootstrap", initialData.user.id],
     queryFn: () => api<Bootstrap>("/bootstrap"),
     initialData,
   });
@@ -53,7 +53,11 @@ export function useWorkspace() {
 }
 export function useRefreshWorkspace() {
   const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: ["bootstrap"] });
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ["bootstrap"] }),
+      client.invalidateQueries({ queryKey: ["runtime-contexts"] }),
+    ]).then(() => undefined);
 }
 
 /** Override mirrored current KPs with the exact versions a Context pins. */

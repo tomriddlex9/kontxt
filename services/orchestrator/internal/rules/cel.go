@@ -4,6 +4,7 @@ package rules
 
 import (
 	"fmt"
+	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
 	"reflect"
 
 	"github.com/google/cel-go/cel"
@@ -11,7 +12,10 @@ import (
 
 type celCompiler struct{ env *cel.Env }
 
-type celProgram struct{ prg cel.Program }
+type celProgram struct {
+	prg      cel.Program
+	accesses []string
+}
 
 // NewCompiler returns the cel-go backed compiler.
 func NewCompiler() (Compiler, error) {
@@ -38,7 +42,7 @@ func (c *celCompiler) Compile(expr string) (Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &celProgram{prg: prg}, nil
+	return &celProgram{prg: prg, accesses: expressionAccesses(ast.Expr())}, nil
 }
 
 func (p *celProgram) EvalValue(v Vars) (any, error) {
@@ -66,4 +70,70 @@ func (p *celProgram) Eval(v Vars) (bool, error) {
 		return false, fmt.Errorf("rule returned %T, want bool", out)
 	}
 	return b, nil
+}
+
+func (p *celProgram) Accesses() []string { return append([]string(nil), p.accesses...) }
+
+// Walk the checked CEL AST, never expression text: literals cannot impersonate
+// field access, while whole-map and dynamic-index reads remain conservative.
+func expressionAccesses(root *exprpb.Expr) []string {
+	out := []string{}
+	var path func(*exprpb.Expr) (string, bool)
+	path = func(e *exprpb.Expr) (string, bool) {
+		if x := e.GetIdentExpr(); x != nil {
+			return x.Name, true
+		}
+		if x := e.GetSelectExpr(); x != nil {
+			base, ok := path(x.Operand)
+			return base + "." + x.Field, ok
+		}
+		if x := e.GetCallExpr(); x != nil && x.Function == "_[_]" && len(x.Args) == 2 {
+			if c := x.Args[1].GetConstExpr(); c != nil {
+				if _, ok := c.ConstantKind.(*exprpb.Constant_StringValue); ok {
+					base, ok := path(x.Args[0])
+					return base + "." + c.GetStringValue(), ok
+				}
+			}
+		}
+		return "", false
+	}
+	var walk func(*exprpb.Expr)
+	walk = func(e *exprpb.Expr) {
+		if e == nil {
+			return
+		}
+		if p, ok := path(e); ok {
+			out = append(out, p)
+			return
+		}
+		if x := e.GetCallExpr(); x != nil {
+			walk(x.Target)
+			for _, a := range x.Args {
+				walk(a)
+			}
+		}
+		if x := e.GetSelectExpr(); x != nil {
+			walk(x.Operand)
+		}
+		if x := e.GetListExpr(); x != nil {
+			for _, a := range x.Elements {
+				walk(a)
+			}
+		}
+		if x := e.GetStructExpr(); x != nil {
+			for _, a := range x.Entries {
+				walk(a.GetMapKey())
+				walk(a.Value)
+			}
+		}
+		if x := e.GetComprehensionExpr(); x != nil {
+			walk(x.IterRange)
+			walk(x.AccuInit)
+			walk(x.LoopCondition)
+			walk(x.LoopStep)
+			walk(x.Result)
+		}
+	}
+	walk(root)
+	return out
 }

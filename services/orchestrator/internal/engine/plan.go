@@ -16,6 +16,8 @@ import (
 	"time"
 )
 
+var ErrSensitiveOutput = errors.New("Output expressions cannot expose sensitive facts; choose a non-sensitive output")
+
 type Plan struct {
 	M          manifest.Manifest
 	order      []int
@@ -90,6 +92,15 @@ func (e *Engine) LoadDurable(m manifest.Manifest, persist func(manifest.Manifest
 		if err != nil {
 			return fmt.Errorf("output expression: %w", err)
 		}
+		for _, b := range m.Bindings {
+			if b.PII {
+				for _, access := range program.Accesses() {
+					if access == b.Var || strings.HasPrefix(b.Var, access+".") || strings.HasPrefix(access, b.Var+".") {
+						return ErrSensitiveOutput
+					}
+				}
+			}
+		}
 		p.output = program
 	}
 	e.mu.Lock()
@@ -126,6 +137,9 @@ func permitted(m manifest.Manifest, p identity.Principal) bool {
 		if p.HasDomain(d) {
 			domain = true
 		}
+	}
+	if p.IsMachine() {
+		return domain && p.MachineAuthorized && identity.Contains(p.AllowedContexts, m.ContextID) && identity.Contains(m.Governance.Callers, p.Subject)
 	}
 	return domain && p.HasRole(m.Governance.Callers...)
 }

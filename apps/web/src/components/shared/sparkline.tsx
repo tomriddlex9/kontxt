@@ -11,7 +11,7 @@ export function Sparkline({
 }) {
   const max = Math.max(...values, 1);
   if (!values.some(Boolean))
-    return <span className="text-xs text-ink-3">No answers yet</span>;
+    return <span className="text-xs text-ink-2">No answers yet</span>;
   const pts = values
     .map(
       (v, i) =>

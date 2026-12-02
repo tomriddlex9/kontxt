@@ -12,7 +12,7 @@ export const buttonVariants = cva(
         secondary:
           "border border-line bg-raised text-ink hover:border-line-strong hover:bg-surface",
         ghost: "text-ink-2 hover:bg-sunken hover:text-ink",
-        brand: "bg-brand-strong text-white hover:bg-brand-ink",
+        brand: "bg-brand-ink text-white hover:bg-brand-ink/90",
         danger:
           "border border-line bg-raised text-bad hover:border-bad/40 hover:bg-bad-wash",
       },

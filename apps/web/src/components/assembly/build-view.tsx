@@ -9,6 +9,8 @@ import type {
   ContextPackage,
   AgentRun,
 } from "@/lib/contracts/models";
+import { AgentRunSchema, TestResultsSchema } from "@/lib/contracts/schemas";
+import { projectAssemblyPatch } from "@/lib/api/assembly-patch";
 import { api, json } from "@/lib/api/client";
 import {
   PinnedKnowledgeProvider,
@@ -16,6 +18,7 @@ import {
 } from "@/lib/hooks/use-workspace";
 import { useUi } from "@/lib/store";
 import { STEPS, type StepId } from "./model";
+import { EngineerAuthoring } from "./engineer-authoring";
 import { DescribeStep } from "./steps/describe";
 import { KnowledgeStep } from "./steps/knowledge";
 import { DataStep } from "./steps/data";
@@ -45,6 +48,9 @@ export function BuildView({
   const [runId, setRunId] = useState<string | undefined>(
     params.get("agentRunId") ?? undefined,
   );
+  const [testRunId, setTestRunId] = useState<string | undefined>(
+    params.get("testRunId") ?? undefined,
+  );
   const requestedVersion = params.get("v");
   const query = useQuery({
     queryKey: ["context", context.id, requestedVersion],
@@ -68,6 +74,7 @@ export function BuildView({
     void refresh();
   };
   const save = useMutation({
+    scope: { id: `assembly:${context.id}:${version}` },
     mutationFn: ({
       patch,
       target = step,
@@ -77,9 +84,35 @@ export function BuildView({
     }) =>
       api<ContextDetail>(`${base}/${target}`, {
         method: "PATCH",
-        body: JSON.stringify({ patch, revision: s?.revision }),
+        body: JSON.stringify({
+          patch,
+          revision:
+            client.getQueryData<ContextDetail>([
+              "context",
+              context.id,
+              requestedVersion,
+            ])?.assembly.revision ?? s?.revision,
+        }),
       }),
-    onSuccess: invalidate,
+    onMutate: async ({ patch, target = step }) => {
+      const key = ["context", context.id, requestedVersion];
+      await client.cancelQueries({ queryKey: key });
+      const previous = client.getQueryData<ContextDetail>(key);
+      if (previous)
+        client.setQueryData(key, projectAssemblyPatch(previous, target, patch));
+      return { previous };
+    },
+    onError: (_error, _variables, snapshot) => {
+      if (snapshot?.previous)
+        client.setQueryData(
+          ["context", context.id, requestedVersion],
+          snapshot.previous,
+        );
+    },
+    onSuccess: async (result) => {
+      client.setQueryData(["context", context.id, requestedVersion], result);
+      await invalidate();
+    },
   });
   const action = useMutation({
     mutationFn: ({ path, body = {} }: { path: string; body?: unknown }) =>
@@ -88,17 +121,41 @@ export function BuildView({
   });
   const refreshAgent = useCallback(() => {
     void client.invalidateQueries({ queryKey: ["context", context.id] });
+    void client.invalidateQueries({ queryKey: ["readiness", context.id] });
   }, [client, context.id]);
   const agentEvents = useAgentRun(runId, refreshAgent);
   const runAgent = useMutation({
     mutationFn: () => api<AgentRun>(`${base}/agents/${agent}:run`, json({})),
     onSuccess: (result) => {
       setRunId(result.id);
+      const next = new URLSearchParams(params.toString());
+      next.set("agentRunId", result.id);
+      router.replace(`?${next}`);
       void invalidate();
     },
   });
+  const testEvents = useAgentRun(testRunId, refreshAgent);
+  const testRunning = Boolean(
+    testRunId &&
+    ["queued", "running", "reconnecting"].includes(testEvents.status),
+  );
   const test = useMutation({
-    mutationFn: () => api(`${base}/tests:run`, json({})),
+    mutationFn: async () => {
+      setTestRunId(undefined);
+      const result = await api(`${base}/tests:run`, json({}));
+      const job = AgentRunSchema.safeParse(result);
+      if (job.success) {
+        setTestRunId(job.data.id);
+        const next = new URLSearchParams(params.toString());
+        next.set("testRunId", job.data.id);
+        router.replace(`?${next}`);
+        return;
+      }
+      TestResultsSchema.parse(result);
+      const next = new URLSearchParams(params.toString());
+      next.delete("testRunId");
+      router.replace(`?${next}`);
+    },
     onSuccess: invalidate,
   });
   const previewRun = useMutation({
@@ -109,7 +166,6 @@ export function BuildView({
           question,
           version,
           mode: "test",
-          ...(previewAs ? { preview_as: previewAs } : {}),
         }),
       ),
     onSuccess: setPreview,
@@ -131,7 +187,8 @@ export function BuildView({
   const blockers = readiness.data?.blockers ?? [];
   const patch = (p: Record<string, unknown>, target: StepId = step) =>
     save.mutate({ patch: p, target });
-  const busy = save.isPending || action.isPending || test.isPending;
+  const busy =
+    save.isPending || action.isPending || test.isPending || testRunning;
   if (d.state === "live" || d.state === "expiring")
     return (
       <div className="rounded-lg border border-line bg-raised p-6">
@@ -189,8 +246,20 @@ export function BuildView({
             </button>
           ))}
         </nav>
-        {(save.error || action.error || test.error) && (
-          <ErrorState error={save.error ?? action.error ?? test.error} />
+        {(save.error ||
+          action.error ||
+          test.error ||
+          query.error ||
+          readiness.error) && (
+          <ErrorState
+            error={
+              save.error ??
+              action.error ??
+              test.error ??
+              query.error ??
+              readiness.error
+            }
+          />
         )}
         <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_300px]">
           <div className="min-w-0">
@@ -214,6 +283,13 @@ export function BuildView({
                 <KnowledgeStep
                   d={d}
                   confirmed={s.confirmedRules}
+                  onPins={(pins) => patch({ pins })}
+                  onUpgrade={(kpId, version, reason) =>
+                    action.mutate({
+                      path: `${base}:upgrade`,
+                      body: { kpId, version, reason, revision: s.revision },
+                    })
+                  }
                   onConfirm={(key) =>
                     patch({ confirmedRules: [...s.confirmedRules, key] })
                   }
@@ -233,7 +309,7 @@ export function BuildView({
               {step === "logic" && (
                 <LogicStep
                   d={d}
-                  conflict={s.conflict}
+                  assembly={s}
                   onResolve={(conflict, reason) => patch({ conflict, reason })}
                   chainAccepted={s.chainAccepted}
                   onChain={() => patch({ chainAccepted: true })}
@@ -241,8 +317,12 @@ export function BuildView({
               )}{" "}
               {step === "test" && (
                 <TestStep
+                  d={d}
+                  examples={s.examples}
+                  onSave={(examples) => patch({ examples })}
                   results={s.tests}
-                  running={test.isPending}
+                  running={test.isPending || testRunning}
+                  jobStatus={testRunId ? testEvents.status : undefined}
                   onRun={() => test.mutate()}
                 />
               )}{" "}
@@ -254,6 +334,16 @@ export function BuildView({
                   pending={action.isPending}
                   onSubmit={() => action.mutate({ path: `${base}:submit` })}
                   onPublish={() => action.mutate({ path: `${base}:publish` })}
+                  onSave={(fields) => patch(fields)}
+                />
+              )}
+              {["describe", "knowledge", "data", "logic"].includes(step) && (
+                <EngineerAuthoring
+                  key={`${d.version}:${step}`}
+                  d={d}
+                  assembly={s}
+                  step={step}
+                  onSave={patch}
                 />
               )}
             </fieldset>
@@ -301,7 +391,7 @@ export function BuildView({
                 ))}
               </ul>
               {readiness.data?.ready && (
-                <p className="mt-3 text-sm text-brand-strong">
+                <p className="mt-3 text-sm text-brand-ink">
                   Ready to send for approval
                 </p>
               )}
@@ -325,10 +415,19 @@ export function BuildView({
                   defaultValue="Can Priya take 5 days leave from 14 Dec then work from Dubai for 10 days?"
                   className="w-full rounded border border-line p-2 text-xs"
                 />
-                <Button disabled={previewRun.isPending} size="sm">
+                <Button
+                  disabled={previewRun.isPending || !!previewAs}
+                  size="sm"
+                >
                   {previewRun.isPending ? "Running…" : "Run preview"}
                 </Button>
               </form>
+              {previewAs && (
+                <p className="mt-3 text-xs text-ink-2">
+                  Stop previewing as another person before running a
+                  working-copy test.
+                </p>
+              )}
               {previewRun.error && <ErrorState error={previewRun.error} />}
             </section>
             <section className="rounded-lg border border-line bg-raised p-4">

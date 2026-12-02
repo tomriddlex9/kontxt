@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import UTC, datetime
 
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         body = {"timestamp": datetime.now(UTC).isoformat(), "severity": record.levelname,
-                "service": "studio-api", "event": record.getMessage()}
-        for name in ("request_id", "trace_id", "method", "route", "status", "duration_ms", "error_type"):
+                "service": os.environ.get("SERVICE_NAME", "studio-api"),
+                "version": os.environ.get("SERVICE_VERSION", "0.1.0"),
+                "environment": os.environ.get("APP_ENV", "development"), "event": record.getMessage()}
+        for name in ("request_id", "trace_id", "span_id", "method", "route", "status", "duration_ms", "error_type"):
             value = getattr(record, name, None)
             if value is not None:
                 body[name] = value

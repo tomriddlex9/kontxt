@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useUi } from "@/lib/store";
 import { useRouter } from "next/navigation";
 import { api, json } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
@@ -8,15 +10,24 @@ import { Logo } from "@/components/shared/logo";
 import { ErrorState } from "@/components/shared/error-state";
 export function LoginForm() {
   const router = useRouter();
+  const client = useQueryClient();
   const [error, setError] = useState<unknown>();
   const [pending, setPending] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   return (
     <main className="grid min-h-dvh place-items-center p-6">
       <form
+        method="post"
+        data-hydrated={hydrated}
         className="w-full max-w-sm space-y-5 rounded-lg border border-line bg-raised p-6"
         onSubmit={async (event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
+          const passwordField = event.currentTarget.elements.namedItem(
+            "password",
+          ) as HTMLInputElement;
+          passwordField.value = "";
           setPending(true);
           setError(undefined);
           try {
@@ -27,6 +38,8 @@ export function LoginForm() {
                 password: form.get("password"),
               }),
             );
+            client.clear();
+            useUi.getState().setPreviewAs(null);
             router.replace(
               result.user.mustChangePassword ? "/change-password" : "/",
             );
@@ -45,6 +58,13 @@ export function LoginForm() {
             Use your organization account to assemble and run governed Contexts.
           </p>
         </div>
+        {process.env.NODE_ENV === "development" &&
+          process.env.NEXT_PUBLIC_MOCKS === "on" && (
+            <p className="rounded border border-info/30 bg-info-wash p-3 text-xs">
+              Mock fixture mode: use owner@context.local, reviewer@context.local
+              or data@context.local with fixture-password.
+            </p>
+          )}
         <label className="block text-sm">
           Email
           <Input
@@ -71,7 +91,7 @@ export function LoginForm() {
           className="w-full"
           type="submit"
           variant="primary"
-          disabled={pending}
+          disabled={pending || !hydrated}
         >
           {pending ? "Signing in…" : "Sign in"}
         </Button>

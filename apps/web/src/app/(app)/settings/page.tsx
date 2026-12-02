@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
-import { SettingsRoute } from "@/components/shared/with-param";
-
-export const metadata: Metadata = { title: "Configuration" };
-
-export default function Page() {
+import { SettingsView } from "@/components/shared/settings-view";
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const params = await searchParams;
   return (
     <Suspense>
-      <SettingsRoute />
+      <SettingsView tab={params.tab ?? "defaults"} />
     </Suspense>
   );
 }

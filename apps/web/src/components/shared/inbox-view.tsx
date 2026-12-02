@@ -14,10 +14,12 @@ export function InboxView() {
   const refresh = useRefreshWorkspace();
   const access = useQuery({
     queryKey: ["access-requests"],
+    refetchInterval: 5000,
     queryFn: () => api<AccessRequest[]>("/access-requests"),
   });
   const approvals = useQuery({
     queryKey: ["approvals"],
+    refetchInterval: 5000,
     queryFn: () => api<Approval[]>("/approvals"),
   });
   const mutation = useMutation({
@@ -95,11 +97,12 @@ export function InboxView() {
           <ul className="divide-y divide-line">
             {access.data?.map((request) => (
               <li
-                key={`${request.contextId}:${request.version}:${request.productId}`}
+                key={`${request.contextId}:${request.version}:${request.productId}:${request.env}`}
                 className="p-4"
               >
                 <p className="text-sm font-medium">
-                  {request.productName} · {request.contextId} v{request.version}
+                  {request.productName} · {request.env} access ·{" "}
+                  {request.contextId} v{request.version}
                 </p>
                 <form
                   className="mt-3 flex flex-wrap gap-2"
@@ -117,14 +120,10 @@ export function InboxView() {
                   }}
                 >
                   <label className="text-xs">
-                    Access
-                    <select
-                      name="env"
-                      className="ml-1 rounded border border-line p-2"
-                    >
-                      <option value="live">Live data</option>
-                      <option value="test">Test data</option>
-                    </select>
+                    {request.env === "live"
+                      ? "Live data access"
+                      : "Test data access"}
+                    <input name="env" type="hidden" value={request.env} />
                   </label>
                   <label className="text-xs">
                     Decision
@@ -180,7 +179,36 @@ export function InboxView() {
                         <p className="text-sm text-ink-2">{i.reason}</p>
                         <p className="mt-1 text-xs text-ink-2">{i.at}</p>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        {i.kind === "feedback" && group !== "done" && (
+                          <form
+                            className="flex gap-2"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              const form = new FormData(event.currentTarget);
+                              mutation.mutate({
+                                path: `/feedback/${i.id}:resolve`,
+                                body: { reason: form.get("reason") },
+                              });
+                            }}
+                          >
+                            <input
+                              className="rounded border border-line p-2 text-xs"
+                              name="reason"
+                              aria-label={`Resolution for ${i.title}`}
+                              placeholder="What changed or why is the answer correct?"
+                              required
+                            />
+                            <Button
+                              size="sm"
+                              type="submit"
+                              disabled={mutation.isPending}
+                            >
+                              Resolve feedback
+                            </Button>
+                          </form>
+                        )}
+
                         {group === "needs" && (
                           <Button
                             size="sm"

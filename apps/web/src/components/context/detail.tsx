@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRuntimeContexts } from "@/lib/hooks/use-runtime-contexts";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import type { Context, ContextDetail } from "@/lib/contracts/models";
@@ -17,13 +18,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Panel, PanelHeader } from "@/components/shared/panel";
 import { EngineerOnly, Code } from "@/components/shared/engineer";
 import { ErrorState } from "@/components/shared/error-state";
+import { LifecycleActions } from "./lifecycle-actions";
 import { LogicFlow } from "./logic-flow";
 import { formatDate } from "@/lib/format";
 export function ContextDetail({ context }: { context: Context }) {
   const params = useSearchParams();
   const router = useRouter();
   const refresh = useRefreshWorkspace();
-  const { findKp, findDataProduct, runs } = useWorkspace();
+  const { findKp, findDataProduct, runs, user } = useWorkspace();
+  const runtime = useRuntimeContexts();
   const version = params.get("v");
   const query = useQuery({
     queryKey: ["context", context.id, version],
@@ -34,6 +37,15 @@ export function ContextDetail({ context }: { context: Context }) {
   });
   const d = query.data ?? context;
   const detail = query.data;
+  const runtimeVersion =
+    d.liveVersion ??
+    (d.state === "live" || d.state === "expiring" ? d.version : undefined);
+  const runnable = Boolean(
+    runtimeVersion &&
+    runtime.data?.some(
+      (item) => item.id === d.id && item.version === runtimeVersion,
+    ),
+  );
   const edit = useMutation({
     mutationFn: () =>
       api<ContextDetail>(
@@ -43,6 +55,28 @@ export function ContextDetail({ context }: { context: Context }) {
     onSuccess: (result) => {
       void refresh();
       router.push(`/contexts/${d.id}/assemble?v=${result.version}`);
+    },
+  });
+  const lifecycle = useMutation({
+    mutationFn: ({
+      action,
+      reason,
+    }: {
+      action: "clone" | "retire";
+      reason?: string;
+    }) =>
+      api<ContextDetail>(
+        `/contexts/${d.id}:${action}`,
+        json(
+          action === "clone"
+            ? { name: `${d.name} copy`, version: d.version }
+            : { reason },
+        ),
+      ),
+    onSuccess: (result) => {
+      void refresh();
+      if (result.id !== d.id) router.push(`/contexts/${result.id}/assemble`);
+      else void query.refetch();
     },
   });
   const tab = params.get("tab") ?? "overview";
@@ -65,7 +99,20 @@ export function ContextDetail({ context }: { context: Context }) {
             </div>
             <p className="mt-2 text-sm text-ink-2">{d.question}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {user.roles.some((role) =>
+              ["admin", "context_owner", "domain_admin"].includes(role),
+            ) && (
+              <LifecycleActions
+                name={d.name}
+                retired={d.state === "retired"}
+                pending={lifecycle.isPending}
+                onClone={() => lifecycle.mutate({ action: "clone" })}
+                onRetire={(reason) =>
+                  lifecycle.mutate({ action: "retire", reason })
+                }
+              />
+            )}
             {d.state === "live" || d.state === "expiring" ? (
               <Button onClick={() => edit.mutate()} disabled={edit.isPending}>
                 {edit.isPending ? "Opening…" : "Open working copy"}
@@ -75,15 +122,40 @@ export function ContextDetail({ context }: { context: Context }) {
                 <Link href={`/contexts/${d.id}/assemble`}>Open Assembly</Link>
               </Button>
             )}
-            <Button asChild variant="primary">
-              <Link href={`/ask?q=${encodeURIComponent(d.question)}`}>
-                Try it
-              </Link>
-            </Button>
+            {runnable ? (
+              <Button asChild variant="primary">
+                <Link
+                  href={`/ask?context=${d.id}&q=${encodeURIComponent(d.question)}`}
+                >
+                  Try it
+                </Link>
+              </Button>
+            ) : (
+              <Button disabled>
+                {runtime.isPending ? "Checking runtime…" : "Try it"}
+              </Button>
+            )}
           </div>
         </div>
-        {(query.error || edit.error) && (
-          <ErrorState error={query.error ?? edit.error} />
+        {runtime.error && (
+          <ErrorState
+            error={runtime.error}
+            retry={() => void runtime.refetch()}
+          />
+        )}
+        {runtime.isSuccess && !runnable && (
+          <p role="status" className="mt-3 text-sm text-ink-2">
+            No published runtime artifact.{" "}
+            <Link
+              className="underline"
+              href={`/contexts/${d.id}/assemble?step=publish`}
+            >
+              Review Assembly and readiness
+            </Link>
+          </p>
+        )}
+        {(query.error || edit.error || lifecycle.error) && (
+          <ErrorState error={query.error ?? edit.error ?? lifecycle.error} />
         )}
         <div className="mt-4 flex flex-wrap gap-2">
           <Badge>
@@ -97,7 +169,7 @@ export function ContextDetail({ context }: { context: Context }) {
             {d.needsAttention}
           </div>
         )}
-        <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_300px]">
+        <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList>
               <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -109,7 +181,7 @@ export function ContextDetail({ context }: { context: Context }) {
             </TabsList>
             <TabsContent value="overview">
               <Panel className="p-5">
-                <dl className="grid gap-5 sm:grid-cols-2">
+                <dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   {[
                     ["Question", d.question],
                     ["Outcomes", d.outcomes.join(", ")],

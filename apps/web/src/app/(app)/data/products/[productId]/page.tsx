@@ -34,7 +34,7 @@ export default async function ProductPage({
                   <td className="p-3">
                     {f.name}
                     {f.pii && (
-                      <span className="ml-2 text-xs text-warn">
+                      <span className="ml-2 text-xs text-ink-2">
                         Personal data
                       </span>
                     )}

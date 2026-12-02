@@ -42,12 +42,12 @@ function FlowNode({ data }: NodeProps<Node<RuleData>>) {
         className="!opacity-0"
       />
       <div className="flex items-center gap-1.5">
-        {d.kind === "data" && <Database className="size-3.5 text-ink-3" />}
+        {d.kind === "data" && <Database className="size-3.5 text-ink-2" />}
         {d.tag && (
           <span
             className={cn(
               "text-[11px]",
-              d.kind === "start" ? "text-white/60" : "text-ink-3",
+              d.kind === "start" ? "text-white/60" : "text-ink-2",
             )}
           >
             {d.tag}
@@ -134,28 +134,31 @@ export function LogicFlow({ context }: { context: Context }) {
       target: t,
       markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
     })),
-    ...context.dataProducts.map((id, i) => ({
-      id: `d${i}`,
-      source: `dp-${id}`,
-      target: seq[Math.min(i + 1, seq.length - 2)],
-      style: { strokeDasharray: "4 4" },
-    })),
   ];
   return (
-    <div className="h-[640px] overflow-hidden rounded-lg border border-line bg-surface">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        fitView
-        fitViewOptions={{ padding: 0.12, minZoom: 0.9, maxZoom: 1 }}
-        minZoom={0.4}
-        nodesConnectable={false}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background gap={20} size={1} color="var(--color-line)" />
-        <Controls showInteractive={false} position="bottom-right" />
-      </ReactFlow>
-    </div>
+    <section
+      aria-label="Pinned policy rules"
+      className="overflow-hidden rounded-lg border border-line bg-surface"
+    >
+      <p className="border-b border-line bg-raised p-3 text-xs text-ink-2">
+        Pinned policy rules and referenced data products. Open a saved run to
+        inspect the evaluated order and facts.
+      </p>
+      <div className="h-[640px]">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          fitView
+          fitViewOptions={{ padding: 0.12, minZoom: 0.9, maxZoom: 1 }}
+          minZoom={0.4}
+          nodesConnectable={false}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background gap={20} size={1} color="var(--color-line)" />
+          <Controls showInteractive={false} position="bottom-right" />
+        </ReactFlow>
+      </div>
+    </section>
   );
 }

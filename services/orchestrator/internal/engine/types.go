@@ -73,22 +73,24 @@ type Preview struct {
 	EmployeeID string `json:"employee_id"`
 }
 type Result struct {
-	Preview    *Preview       `json:"preview,omitempty"`
-	CreatedAt  string         `json:"created_at,omitempty"`
-	CallerID   string         `json:"caller_id,omitempty"`
-	CallerKind string         `json:"caller_kind,omitempty"`
-	Mode       string         `json:"mode,omitempty"`
-	RunID      string         `json:"run_id"`
-	Context    ContextRef     `json:"context"`
-	Outcome    Outcome        `json:"outcome"`
-	Conditions []Condition    `json:"conditions"`
-	Rules      []RuleResult   `json:"rules"`
-	Facts      []Fact         `json:"facts"`
-	Missing    []Missing      `json:"missing"`
-	Citations  []Citation     `json:"citations"`
-	TraceID    string         `json:"trace_id"`
-	Wording    string         `json:"wording,omitempty"`
-	Steps      []Step         `json:"steps"`
-	Inputs     map[string]any `json:"inputs"`
-	Total      time.Duration  `json:"-"`
+	PrincipalGrantVersion int64          `json:"principal_grant_version,omitempty"`
+	SensitiveInputs       bool           `json:"-"`
+	Preview               *Preview       `json:"preview,omitempty"`
+	CreatedAt             string         `json:"created_at,omitempty"`
+	CallerID              string         `json:"caller_id,omitempty"`
+	CallerKind            string         `json:"caller_kind,omitempty"`
+	Mode                  string         `json:"mode,omitempty"`
+	RunID                 string         `json:"run_id"`
+	Context               ContextRef     `json:"context"`
+	Outcome               Outcome        `json:"outcome"`
+	Conditions            []Condition    `json:"conditions"`
+	Rules                 []RuleResult   `json:"rules"`
+	Facts                 []Fact         `json:"facts"`
+	Missing               []Missing      `json:"missing"`
+	Citations             []Citation     `json:"citations"`
+	TraceID               string         `json:"trace_id"`
+	Wording               string         `json:"wording,omitempty"`
+	Steps                 []Step         `json:"steps"`
+	Inputs                map[string]any `json:"inputs"`
+	Total                 time.Duration  `json:"-"`
 }

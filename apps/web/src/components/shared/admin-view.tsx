@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { useWorkspace } from "@/lib/hooks/use-workspace";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -9,9 +11,11 @@ import type {
   ServiceHealth,
   AuditEvent,
 } from "@/lib/contracts/models";
+import { ApiClients } from "@/components/admin/api-clients";
+import { HealthMetricsView } from "@/components/admin/health-metrics";
 import { PageHeader } from "./page-header";
 import { ErrorState } from "./error-state";
-import { EngineerOnly } from "./engineer";
+import { AuditTable } from "@/components/admin/audit-table";
 import { Panel, PanelHeader } from "@/components/shared/panel";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -27,6 +31,7 @@ const roles = [
   "admin",
 ];
 export function AdminView({ tab }: { tab: string }) {
+  const { dataProducts } = useWorkspace();
   const params = useSearchParams();
   const router = useRouter();
   const [creating, setCreating] = useState(false);
@@ -118,10 +123,56 @@ export function AdminView({ tab }: { tab: string }) {
               className="h-32 animate-pulse rounded-lg bg-sunken"
             />
           )}
-          <p className="mt-4 text-sm text-ink-2">
-            Only recorded local service status is shown. Latency percentiles
-            require collected runtime telemetry.
-          </p>
+          {health.data?.metrics && (
+            <HealthMetricsView metrics={health.data.metrics} />
+          )}
+          <Panel className="mt-5">
+            <PanelHeader
+              title="Data products"
+              description="Scoped catalog metadata. Observed source freshness appears in the measurements above."
+            />
+            <div className="overflow-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr>
+                    <th className="p-3">Product</th>
+                    <th className="p-3">System</th>
+                    <th className="p-3">Owner</th>
+                    <th className="p-3">Catalog access</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dataProducts.map((product) => (
+                    <tr key={product.id} className="border-t border-line">
+                      <td className="p-3">
+                        <Link
+                          className="underline"
+                          href={`/data/products/${product.id}`}
+                        >
+                          {product.name}
+                        </Link>
+                      </td>
+                      <td className="p-3">{product.system}</td>
+                      <td className="p-3">{product.owner}</td>
+                      <td className="p-3">
+                        {
+                          {
+                            granted: "Granted",
+                            test: "Test only",
+                            requested: "Requested",
+                            none: "No access",
+                          }[product.access]
+                        }
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {dataProducts.length === 0 && (
+              <p className="p-4 text-sm text-ink-2">No scoped data products.</p>
+            )}
+          </Panel>
         </TabsContent>
         <TabsContent value="users">
           {users.error && <ErrorState error={users.error} />}
@@ -132,10 +183,16 @@ export function AdminView({ tab }: { tab: string }) {
             <Panel className="mb-4 p-4">
               <h2 className="text-sm font-semibold">Create a local account</h2>
               <form
+                method="post"
                 className="mt-3 grid gap-3 sm:grid-cols-2"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
+                  e.currentTarget
+                    .querySelectorAll<HTMLInputElement>(
+                      'input[type="password"]',
+                    )
+                    .forEach((field) => (field.value = ""));
                   action.mutate({
                     path: "/admin/users",
                     body: {
@@ -263,10 +320,16 @@ export function AdminView({ tab }: { tab: string }) {
             <Panel className="mt-4 p-4">
               <h2 className="text-sm font-semibold">Roles for {edit.name}</h2>
               <form
+                method="post"
                 className="mt-3 space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
+                  e.currentTarget
+                    .querySelectorAll<HTMLInputElement>(
+                      'input[type="password"]',
+                    )
+                    .forEach((field) => (field.value = ""));
                   action.mutate({
                     path: `/admin/users/${edit.id}`,
                     method: "PATCH",
@@ -319,10 +382,16 @@ export function AdminView({ tab }: { tab: string }) {
           {reset && (
             <Panel className="mt-4 p-4">
               <form
+                method="post"
                 className="flex flex-wrap items-end gap-3"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
+                  e.currentTarget
+                    .querySelectorAll<HTMLInputElement>(
+                      'input[type="password"]',
+                    )
+                    .forEach((field) => (field.value = ""));
                   action.mutate({
                     path: `/admin/users/${reset}/reset-password`,
                     body: { password: f.get("password") },
@@ -349,44 +418,10 @@ export function AdminView({ tab }: { tab: string }) {
         </TabsContent>
         <TabsContent value="audit">
           {audit.error && <ErrorState error={audit.error} />}
-          <div className="overflow-auto rounded-lg border border-line bg-raised">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr>
-                  <th className="p-3">When</th>
-                  <th className="p-3">Who</th>
-                  <th className="p-3">Action</th>
-                  <th className="p-3">Object</th>
-                </tr>
-              </thead>
-              <tbody>
-                {audit.data?.map((row) => (
-                  <tr key={row.id} className="border-t border-line">
-                    <td className="p-3">{row.at}</td>
-                    <td className="p-3">{row.actor}</td>
-                    <td className="p-3">{row.action}</td>
-                    <td className="p-3">
-                      {row.objectRef}
-                      <EngineerOnly>
-                        <p className="mt-2 font-mono">{row.hash}</p>
-                      </EngineerOnly>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {audit.data && <AuditTable events={audit.data} />}
         </TabsContent>
         <TabsContent value="api">
-          <Panel className="p-5">
-            <h2 className="text-sm font-semibold">Local API</h2>
-            <p className="mt-2 text-sm text-ink-2">
-              Web requests pass through the authenticated server. Context
-              execution uses short-lived signed access tokens issued by Studio.
-              Machine caller provisioning is part of the production integration
-              phase.
-            </p>
-          </Panel>
+          <ApiClients />
         </TabsContent>
         <TabsContent value="models">
           <Panel className="p-5">

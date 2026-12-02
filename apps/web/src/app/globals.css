@@ -7,7 +7,7 @@
   warm canvas, Helio star green as the single accent.
 */
 
-@import "../../../../packages/theme/tokens.css";
+@import "@context-studio/theme/tokens.css";
 
 @keyframes trace-in {
   from {

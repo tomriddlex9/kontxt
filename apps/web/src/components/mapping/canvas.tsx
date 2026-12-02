@@ -1,4 +1,5 @@
 "use client";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import {
   ReactFlow,
@@ -37,6 +38,7 @@ import { cn } from "@/lib/utils";
 type TermData = { term: GlossaryTerm; status: MappingStatus };
 type FieldData = {
   label: string;
+  businessLabel?: string;
   type: string;
   pii?: boolean;
   kind: "field" | "derived" | "question";
@@ -119,14 +121,18 @@ function FieldNode({ data }: NodeProps<Node<FieldData>>) {
             {data.label}
           </span>
         </span>
-        <span className="flex items-center gap-1 text-[11px] text-ink-3">
+        <span className="flex items-center gap-1 text-[11px] text-ink-2">
           {data.pii && (
             <KeyRound className="size-3" aria-label="Personal data" />
           )}
           {data.type}
         </span>
       </div>
-      {data.sub && <p className="text-[11px] text-ink-2">{data.sub}</p>}
+      {data.sub &&
+        (engineer || data.kind !== "derived") &&
+        (engineer || data.kind !== "derived") && (
+          <p className="text-[11px] text-ink-2">{data.sub}</p>
+        )}
     </div>
   );
 }
@@ -134,14 +140,14 @@ function FieldNode({ data }: NodeProps<Node<FieldData>>) {
 function GroupNode({ data }: NodeProps<Node<GroupData>>) {
   if (data.more)
     return (
-      <p className="w-[230px] pl-1 text-[11px] text-ink-3">
+      <p className="w-[230px] pl-1 text-[11px] text-ink-2">
         {data.name} hidden
       </p>
     );
   return (
     <div className="flex w-[230px] items-center justify-between gap-2 pb-1">
       <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-        <Database className="size-3.5 text-ink-3" />
+        <Database className="size-3.5 text-ink-2" />
         {data.name}
       </span>
       <span
@@ -151,7 +157,7 @@ function GroupNode({ data }: NodeProps<Node<GroupData>>) {
             ? "bg-brand-wash text-brand-ink"
             : data.access === "test"
               ? "bg-info-wash text-info"
-              : "bg-warn-wash text-warn",
+              : "bg-warn-wash text-ink-2",
         )}
       >
         {data.access === "granted"
@@ -172,7 +178,7 @@ const targetNodeId = (t: GlossaryTerm["target"]) =>
   t.kind === "field"
     ? `f:${t.fieldId}`
     : t.kind === "derived"
-      ? `derived:${t.from}`
+      ? `derived:${t.from}:${encodeURIComponent(t.expr)}`
       : t.kind === "question"
         ? "question"
         : null;
@@ -194,9 +200,23 @@ export function MappingCanvas({
   onRequestAccess: (dpId: string) => void;
   height?: number;
 }) {
-  const { allFields, findField, glossary } = useWorkspace();
-  const [selected, setSelected] = useState<string | null>(
-    terms.find((t) => mappings[t.id]?.status === "suggested")?.id ?? null,
+  const { allFields, glossary } = useWorkspace();
+  const router = useRouter();
+  const params = useSearchParams();
+  const [selected, setSelectedState] = useState<string | null>(
+    params.get("term") ??
+      terms.find((t) => mappings[t.id]?.status === "suggested")?.id ??
+      null,
+  );
+  const setSelected = useCallback(
+    (id: string | null) => {
+      setSelectedState(id);
+      const next = new URLSearchParams(params.toString());
+      if (id) next.set("term", id);
+      else next.delete("term");
+      router.replace(`?${next}`);
+    },
+    [params, router],
   );
   const [filter, setFilter] = useState<"all" | MappingStatus>("all");
   const [allFieldsShown, setAllFieldsShown] = useState(false);
@@ -229,31 +249,30 @@ export function MappingCanvas({
         )
         .map((x) => x.fieldId),
     );
-    const derivedFrom = new Set(
-      terms
-        .map((t) => mappings[t.id]?.target)
-        .filter(
-          (x): x is Extract<GlossaryTerm["target"], { kind: "derived" }> =>
-            x?.kind === "derived",
-        )
-        .map((x) => x.from),
-    );
-    derivedFrom.forEach((from) => {
-      const f = findField(from);
+    const derived = terms.flatMap((term) => {
+      const target = mappings[term.id]?.target;
+      return target?.kind === "derived" ? [{ term, target }] : [];
+    });
+    const derivedFrom = new Set(derived.map((item) => item.target.from));
+    const seen = new Set<string>();
+    for (const { term, target } of derived) {
+      const id = targetNodeId(target)!;
+      if (seen.has(id)) continue;
+      seen.add(id);
       n.push({
-        id: `derived:${from}`,
+        id,
         type: "field",
         position: { x: 440, y },
         draggable: false,
         data: {
-          label: "Calculated: service_days",
-          type: "number",
+          label: `Calculated: ${term.name}`,
+          type: term.type,
           kind: "derived",
-          sub: `today minus ${f?.name ?? from}`,
+          sub: target.expr,
         },
       });
       y += 64;
-    });
+    }
     n.push({
       id: "question",
       type: "field",
@@ -300,6 +319,7 @@ export function MappingCanvas({
             draggable: false,
             data: {
               label: `${tb.name}.${f.name}`,
+              businessLabel: f.description,
               type: f.type,
               pii: f.pii,
               kind: "field",
@@ -335,7 +355,6 @@ export function MappingCanvas({
     mappings,
     accessRequested,
     allFieldsShown,
-    findField,
   ]);
 
   const edges = useMemo<Edge[]>(
@@ -376,11 +395,13 @@ export function MappingCanvas({
           : c.target.startsWith("f:")
             ? { kind: "field", fieldId: c.target.slice(2) }
             : c.target.startsWith("derived:")
-              ? {
-                  kind: "derived",
-                  expr: "today - date_of_joining",
-                  from: c.target.slice(8),
-                }
+              ? (terms
+                  .map((term) => mappings[term.id]?.target)
+                  .find(
+                    (target) =>
+                      target?.kind === "derived" &&
+                      targetNodeId(target) === c.target,
+                  ) ?? { kind: "none" })
               : { kind: "none" };
       if (target.kind === "none") return;
       onChange({
@@ -389,7 +410,7 @@ export function MappingCanvas({
       });
       setSelected(termId);
     },
-    [mappings, onChange],
+    [mappings, onChange, setSelected, terms],
   );
 
   const sel = selected ? terms.find((t) => t.id === selected) : undefined;
@@ -400,22 +421,53 @@ export function MappingCanvas({
           (f) => f.id === (selMap.target as { fieldId: string }).fieldId,
         )
       : undefined;
-  const confident = (t: GlossaryTerm) => t.reuse > 0;
+  const reused = (t: GlossaryTerm) => t.reuse > 0;
 
   const acceptAll = () => {
     const next = { ...mappings };
     terms.forEach((t) => {
-      if (next[t.id]?.status === "suggested" && confident(t))
+      if (next[t.id]?.status === "suggested" && reused(t))
         next[t.id] = { ...next[t.id], status: "confirmed" };
     });
     onChange(next);
   };
-  const confidentLeft = terms.filter(
-    (t) => mappings[t.id]?.status === "suggested" && confident(t),
+  const reusedLeft = terms.filter(
+    (t) => mappings[t.id]?.status === "suggested" && reused(t),
   ).length;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-raised">
+    <section
+      aria-label="Mapping editor"
+      onKeyDown={(event) => {
+        const target = event.target as HTMLElement;
+        if (
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+          target.isContentEditable ||
+          !sel ||
+          !selMap
+        )
+          return;
+        if (event.key.toLowerCase() === "a" && selMap.status === "suggested") {
+          event.preventDefault();
+          onChange({
+            ...mappings,
+            [sel.id]: { ...selMap, status: "confirmed" },
+          });
+        }
+        if (event.key.toLowerCase() === "r") {
+          event.preventDefault();
+          onChange({
+            ...mappings,
+            [sel.id]: {
+              ...selMap,
+              status: "unmapped",
+              target: { kind: "none" },
+            },
+          });
+        }
+      }}
+      className="overflow-hidden rounded-lg border border-line bg-raised"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-3 py-2">
         <div
           className="flex items-center gap-1"
@@ -456,11 +508,11 @@ export function MappingCanvas({
             size="sm"
             variant="secondary"
             onClick={acceptAll}
-            disabled={!confidentLeft}
+            disabled={!reusedLeft}
           >
             <Sparkles />
-            Accept {confidentLeft || "all"} confident{" "}
-            {confidentLeft === 1 ? "match" : "matches"}
+            Accept {reusedLeft || "all"} reused{" "}
+            {reusedLeft === 1 ? "match" : "matches"}
           </Button>
         </div>
       </div>
@@ -469,6 +521,10 @@ export function MappingCanvas({
         <summary className="cursor-pointer text-sm font-medium">
           Edit mappings as a table
         </summary>
+        <p className="mt-2 text-xs text-ink-2">
+          Select a term, then press A to accept or R to reject. Every mapping is
+          editable by keyboard below.
+        </p>
         <div className="mt-3 overflow-auto">
           <table className="w-full text-left text-xs">
             <thead>
@@ -484,7 +540,15 @@ export function MappingCanvas({
                 if (!mapping) return null;
                 return (
                   <tr key={term.id} className="border-t border-line">
-                    <td className="p-2">{term.name}</td>
+                    <td className="p-2">
+                      <button
+                        onClick={() => setSelected(term.id)}
+                        className="text-left underline"
+                        aria-label={`Select mapping for ${term.name}`}
+                      >
+                        {term.name}
+                      </button>
+                    </td>
                     <td className="p-2">
                       <select
                         aria-label={`Mapping for ${term.name}`}
@@ -596,13 +660,13 @@ export function MappingCanvas({
                   : `Why: ${glossary.find((g) => g.id === sel.id)?.reason}`}
               </p>
               {selField && (
-                <p className="mt-1 text-xs text-ink-3">
+                <p className="mt-1 text-xs text-ink-2">
                   Masked test values:{" "}
                   {selField.samples.filter(Boolean).join(", ")}
                 </p>
               )}
               {selMap.target.kind === "derived" && (
-                <p className="mt-1 text-xs text-ink-3">
+                <p className="mt-1 text-xs text-ink-2">
                   Calculation: {selMap.target.expr}
                 </p>
               )}
@@ -709,6 +773,6 @@ export function MappingCanvas({
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }

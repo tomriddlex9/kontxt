@@ -37,6 +37,7 @@ type Result struct {
 	AsOf   time.Time
 }
 type Request struct {
+	ContextID      string
 	ExplicitAccess bool
 	ContextDomains []string
 	ContextCallers []string
@@ -136,7 +137,7 @@ func (g *Gateway) FetchAll(ctx context.Context, ids []string, req Request) []Res
 				callers = []string{"asker", "context_owner", "admin", "domain_admin", "reviewer"}
 			}
 			grants := req.Grants
-			if len(grants) == 0 && !req.ExplicitAccess { // Existing signed local artifacts predate explicit grants.
+			if len(grants) == 0 && !req.ExplicitAccess && !req.Principal.IsMachine() { // Existing signed local artifacts predate explicit grants.
 				known := false
 				for _, d := range domains {
 					if d == "HR" {
@@ -156,7 +157,11 @@ func (g *Gateway) FetchAll(ctx context.Context, ids []string, req Request) []Res
 				out[i].Err = err
 				return
 			}
-			allowed, err := g.authz.Allow(fetchCtx, policy.Input{Principal: req.Principal, ContextDomains: domains, ContextCallers: callers, EmployeeID: req.EmployeeID, Mode: req.Mode, DataProduct: id, Fields: fields, Grants: grants})
+			if req.Principal.IsMachine() && !req.Principal.MachineAuthorized {
+				out[i].Err = ErrForbidden
+				return
+			}
+			allowed, err := g.authz.Allow(fetchCtx, policy.Input{ContextID: req.ContextID, Principal: req.Principal, ContextDomains: domains, ContextCallers: callers, EmployeeID: req.EmployeeID, Mode: req.Mode, DataProduct: id, Fields: fields, Grants: grants})
 			if err != nil || !allowed {
 				if ctx.Err() != nil {
 					out[i].Err = ctx.Err()

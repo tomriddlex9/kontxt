@@ -11,11 +11,11 @@ import os
 
 from sqlalchemy import select
 
+from app.application.contexts import initial_assembly, put_document
 from app.auth import hash_password
 from app.config import Settings
 from app.contracts import validate
 from app.db import ContextRecord, DocumentRecord, User, VersionRecord, audit, database
-from app.domain import initial_assembly, put_document
 
 
 def seed(settings: Settings):
@@ -53,11 +53,17 @@ def seed(settings: Settings):
                             roles=value["roles"], domains=value["domains"], active=True,
                             must_change_password=value.get("mustChangePassword", True)))
         db.flush()
+        from app.application.machine_clients import sync_user_principal
+        for user in db.scalars(select(User)):
+            sync_user_principal(db, user)
         types = {"kps": "Kp", "dataProducts": "DataProduct", "glossary": "GlossaryTerm", "employees": "Employee",
                  "inbox": "InboxItem"}
         for kind, type_name in types.items():
             for original in payload.get(kind, []):
                 value = copy.deepcopy(original)
+                if kind == "dataProducts":
+                    from app.application.catalog_views import mask_product
+                    value = mask_product(value)
                 validate(type_name, value)
                 if db.get(DocumentRecord, f"{kind}:{value['id']}"):
                     continue

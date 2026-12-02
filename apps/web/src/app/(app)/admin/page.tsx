@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminRoute } from "@/components/shared/with-param";
-
-export const metadata: Metadata = { title: "Admin" };
-
-export default function Page() {
+import { AdminView } from "@/components/shared/admin-view";
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const params = await searchParams;
   return (
     <Suspense>
-      <AdminRoute />
+      <AdminView tab={params.tab ?? "health"} />
     </Suspense>
   );
 }

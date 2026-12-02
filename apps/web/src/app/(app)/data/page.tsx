@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DataRoute } from "@/components/shared/with-param";
-
-export const metadata: Metadata = { title: "Data & glossary" };
-
-export default function Page() {
+import { DataView } from "@/components/shared/data-view";
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const params = await searchParams;
   return (
     <Suspense>
-      <DataRoute />
+      <DataView tab={params.tab ?? "products"} />
     </Suspense>
   );
 }

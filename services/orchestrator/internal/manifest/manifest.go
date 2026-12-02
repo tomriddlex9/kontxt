@@ -35,6 +35,7 @@ type Rule struct {
 	Explain      string   `json:"explain,omitempty"`
 }
 type Binding struct {
+	PII    bool   `json:"pii,omitempty"`
 	TermID string `json:"term_id,omitempty"`
 	Fact   string `json:"fact"`
 	Var    string `json:"var"`

@@ -20,7 +20,7 @@ export function DataStep({
   const { dataProducts, glossary } = useWorkspace();
   const products = dataProducts.filter((p) => d.dataProducts.includes(p.id));
   return (
-    <div className="space-y-3">
+    <section aria-label="Context data" className="space-y-3">
       <p className="text-[13px] text-ink-2">
         Terms come from the selected rules and the KP&apos;s “Business
         information needed” list. The Mapping agent has drawn every line it
@@ -37,6 +37,6 @@ export function DataStep({
         accessRequested={accessRequested}
         onRequestAccess={onRequestAccess}
       />
-    </div>
+    </section>
   );
 }

@@ -9,19 +9,24 @@ import (
 	"encoding/pem"
 	"errors"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
 
 type Principal struct {
-	PreviewAs  string   `json:"preview_as,omitempty"`
-	Preview    bool     `json:"preview,omitempty"`
-	CallerKind string   `json:"caller_kind,omitempty"`
-	Subject    string   `json:"sub"`
-	Email      string   `json:"email"`
-	EmployeeID string   `json:"employee_id"`
-	Roles      []string `json:"roles"`
-	Domains    []string `json:"domains"`
+	AllowedContexts   []string `json:"allowed_contexts,omitempty"`
+	EmployeeIDs       []string `json:"employee_ids,omitempty"`
+	GrantVersion      int64    `json:"grant_version,omitempty"`
+	MachineAuthorized bool     `json:"-"`
+	PreviewAs         string   `json:"preview_as,omitempty"`
+	Preview           bool     `json:"preview,omitempty"`
+	CallerKind        string   `json:"caller_kind,omitempty"`
+	Subject           string   `json:"sub"`
+	Email             string   `json:"email"`
+	EmployeeID        string   `json:"employee_id"`
+	Roles             []string `json:"roles"`
+	Domains           []string `json:"domains"`
 }
 
 func (p Principal) HasRole(roles ...string) bool {
@@ -90,7 +95,9 @@ func VerifyCompact(token string, key ed25519.PublicKey, kid string) (map[string]
 		return nil, errors.New("invalid token payload")
 	}
 	var claims map[string]any
-	if err := json.Unmarshal(raw, &claims); err != nil {
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder.UseNumber()
+	if err := decoder.Decode(&claims); err != nil {
 		return nil, errors.New("invalid token claims")
 	}
 	return claims, nil
@@ -101,16 +108,38 @@ func VerifyAccess(token string, key ed25519.PublicKey, now time.Time) (Principal
 	if err != nil {
 		return p, err
 	}
-	exp, ok := c["exp"].(float64)
-	if !ok || int64(exp) <= now.Unix() || c["iss"] != "context-studio" || c["aud"] != "context-runtime" {
+	exp, ok := c["exp"].(json.Number)
+	expires, parseErr := exp.Int64()
+	if !ok || parseErr != nil || expires <= now.Unix() || c["iss"] != "context-studio" || c["aud"] != "context-runtime" {
 		return p, errors.New("expired token or wrong issuer/audience")
 	}
-	if nbf, ok := c["nbf"].(float64); ok && int64(nbf) > now.Unix()+5 {
-		return p, errors.New("token is not yet valid")
+	if raw, exists := c["nbf"]; exists {
+		nbf, ok := raw.(json.Number)
+		value, err := nbf.Int64()
+		if !ok || err != nil || value > now.Unix()+5 {
+			return p, errors.New("token is not yet valid")
+		}
 	}
 	raw, _ := json.Marshal(c)
-	if json.Unmarshal(raw, &p) != nil || p.Subject == "" || len(p.Roles) == 0 || len(p.Domains) == 0 {
+	if json.Unmarshal(raw, &p) != nil || p.Subject == "" || len(p.Domains) == 0 {
 		return p, errors.New("incomplete identity claims")
+	}
+	if p.IsMachine() {
+		if len(p.Roles) != 0 || p.GrantVersion < 1 || p.GrantVersion > 9007199254740991 || len(p.AllowedContexts) == 0 || len(p.AllowedContexts) > 100 || len(p.EmployeeIDs) == 0 || len(p.EmployeeIDs) > 100 || p.PreviewAs != "" || p.Preview || expires > now.Add(5*time.Minute+5*time.Second).Unix() {
+			return Principal{}, errors.New("machine tokens require short-lived bounded scopes and no human privileges")
+		}
+		for _, values := range [][]string{p.AllowedContexts, p.EmployeeIDs} {
+			seen := map[string]bool{}
+			for _, v := range values {
+				if !regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`).MatchString(v) || seen[v] {
+					return Principal{}, errors.New("machine scopes must be explicit unique identifiers")
+				}
+				seen[v] = true
+			}
+		}
+		p.Roles = []string{}
+	} else if len(p.Roles) == 0 {
+		return Principal{}, errors.New("human roles are required")
 	}
 	if p.PreviewAs != "" {
 		if len(p.Roles) != 1 || p.Roles[0] != "asker" || p.EmployeeID == "" {
@@ -124,4 +153,20 @@ func VerifyAccess(token string, key ed25519.PublicKey, now time.Time) (Principal
 		return Principal{}, errors.New("invalid caller kind")
 	}
 	return p, nil
+}
+
+func (p Principal) IsMachine() bool { return p.CallerKind == "app" || p.CallerKind == "agent" }
+func Contains(values []string, value string) bool {
+	for _, v := range values {
+		if v == value {
+			return true
+		}
+	}
+	return false
+}
+func (p Principal) CanUseEmployee(id string) bool {
+	if p.IsMachine() {
+		return p.MachineAuthorized && Contains(p.EmployeeIDs, id)
+	}
+	return id == p.EmployeeID || p.CanPreview()
 }

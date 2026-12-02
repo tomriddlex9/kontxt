@@ -1,7 +1,7 @@
 export function canAccess(roles: string[], section: string) {
   if (roles.includes("admin")) return true;
-  if (["admin", "settings"].includes(section))
-    return section === "settings" && roles.includes("domain_admin");
+  if (["admin", "settings"].includes(section)) return false;
+  if (section === "audit") return roles.includes("domain_admin");
   if (["contexts", "knowledge", "data", "runs"].includes(section))
     return roles.some((r) =>
       [

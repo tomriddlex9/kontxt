@@ -3,7 +3,7 @@
 .env
 .env.local
 **/node_modules
-**/.next
+**/.next*
 **/.venv
 **/__pycache__
 **/.pytest_cache

@@ -21,6 +21,7 @@ import (
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/identity"
 	"contextstudio/orchestrator/internal/manifest"
+	"contextstudio/orchestrator/internal/principals"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
@@ -28,6 +29,7 @@ import (
 
 type principalKey struct{}
 type Server struct {
+	Principals    *principals.Registry
 	Manifests     *delivery.Store
 	StudioURL     string
 	StudioClient  *http.Client
@@ -60,6 +62,7 @@ func (s *Server) Routes() http.Handler {
 		writeJSON(w, 200, map[string]string{"status": "ready", "connectors": "local fixtures only"})
 	})
 	mux.HandleFunc("POST /v1/manifests", s.loadManifest)
+	mux.HandleFunc("POST /v1/principals", s.registerPrincipal)
 	mux.Handle("GET /v1/contexts", s.auth(http.HandlerFunc(s.list)))
 	mux.HandleFunc("POST /v1/contexts/{target}", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.PathValue("target"), ":retire") {
@@ -77,13 +80,33 @@ func (s *Server) authenticate(header string) (identity.Principal, error) {
 	if !ok {
 		return identity.Principal{}, errors.New("Sign in before running a Context")
 	}
-	return identity.VerifyAccess(token, s.AccessKey, time.Now())
+	p, err := identity.VerifyAccess(token, s.AccessKey, time.Now())
+	if err != nil {
+		return p, err
+	}
+	if p.IsMachine() {
+		if s.Principals == nil {
+			return identity.Principal{}, principals.ErrUnavailable
+		}
+		return s.Principals.Authenticate(p)
+	}
+	return p, nil
 }
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.authenticate(r.Header.Get("Authorization"))
 		if err != nil {
-			fail(w, 401, "unauthenticated", "Your session expired; sign in again", "")
+			switch {
+			case errors.Is(err, principals.ErrUnavailable):
+				fail(w, 503, "principal_registry_unavailable", "Machine access is synchronizing; retry shortly", "")
+			case errors.Is(err, principals.ErrRateLimited):
+				w.Header().Set("Retry-After", "1")
+				fail(w, 429, "rate_limited", "This client has reached its rate limit; retry shortly", "")
+			case errors.Is(err, principals.ErrDenied):
+				fail(w, 403, "principal_forbidden", "This app or agent does not have an active matching grant", "")
+			default:
+				fail(w, 401, "unauthenticated", "Your session expired; sign in again", "")
+			}
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
@@ -132,6 +155,10 @@ func (s *Server) loadManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.E.LoadDurable(m, func(candidate manifest.Manifest) error { return persistManifest(s.Manifests, candidate) }); err != nil {
+		if errors.Is(err, engine.ErrSensitiveOutput) {
+			fail(w, 422, "sensitive_output_restricted", engine.ErrSensitiveOutput.Error(), "")
+			return
+		}
 		if errors.Is(err, ErrManifestStorage) {
 			fail(w, 503, "manifest_storage_unavailable", "The Manifest could not be stored; retry after recovery", "")
 			return
@@ -232,6 +259,9 @@ func (s *Server) record(result *engine.Result, req engine.Request, p identity.Pr
 		if employee == "" {
 			employee = p.EmployeeID
 		}
+		if result.SensitiveInputs {
+			question = "[redacted: sensitive question inputs]"
+		}
 		return s.Recorder.Submit(Record{Package: result, CallerID: p.Subject, EmployeeID: employee, Mode: mode(req), Question: question, LatencyMS: float64(result.Total.Microseconds()) / 1000})
 	}
 	return nil
@@ -281,6 +311,14 @@ func askContextID(a AskRequest) string {
 	return id
 }
 func (s *Server) prepareAsk(a AskRequest, p identity.Principal) (string, engine.Request, error) {
+	if a.ContextID == "" && p.IsMachine() {
+		contexts := s.E.Contexts(p)
+		if len(contexts) == 1 {
+			a.ContextID = contexts[0].ContextID
+		} else {
+			return "", engine.Request{}, errors.New("Select a permitted Context tool or send context_id explicitly")
+		}
+	}
 	id := askContextID(a)
 	schema, err := s.E.InputSchema(id, engine.Request{Mode: a.Mode, Version: a.Version}, p)
 	if err != nil {
@@ -310,7 +348,7 @@ func parseAsk(a AskRequest, p identity.Principal, schema map[string]any) (string
 	// Name resolution must happen even when the BFF supplies a default employee.
 	// Attenuated preview and asker tokens cannot silently answer for themselves
 	// when the text explicitly requests a different person.
-	if named != "" && named != p.EmployeeID && !p.CanPreview() {
+	if named != "" && named != p.EmployeeID && !p.CanUseEmployee(named) {
 		return "", req, engine.ErrForbidden
 	}
 	if req.EmployeeID == "" {

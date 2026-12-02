@@ -495,7 +495,7 @@
       "system": "Employee master",
       "owner": "HRIS team",
       "access": "granted",
-      "freshness": "CDC, under 1 min",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
       "tables": [
         {
           "name": "employee",
@@ -566,7 +566,7 @@
       "system": "Leave management",
       "owner": "HR Operations",
       "access": "granted",
-      "freshness": "Live read",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
       "tables": [
         {
           "name": "leave_balance",
@@ -640,7 +640,7 @@
       "system": "Mobility",
       "owner": "Global Mobility",
       "access": "granted",
-      "freshness": "Hourly",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
       "tables": [
         {
           "name": "remote_days",
@@ -677,7 +677,7 @@
       "system": "IT asset register",
       "owner": "ISG",
       "access": "none",
-      "freshness": "Daily",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
       "tables": [
         {
           "name": "device",
@@ -713,7 +713,7 @@
       "system": "Finance",
       "owner": "Finance Systems",
       "access": "test",
-      "freshness": "Daily",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
       "tables": [
         {
           "name": "grade",
@@ -1379,9 +1379,8 @@
       "question": "What daily meal allowance applies on this trip?",
       "domain": "Finance",
       "owner": "Finance Travel Desk",
-      "state": "expiring",
+      "state": "draft",
       "version": "2.0.0",
-      "liveVersion": "2.0.0",
       "outcomeType": "value",
       "outcomes": [
         "Amount per day",

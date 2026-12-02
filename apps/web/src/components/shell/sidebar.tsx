@@ -133,7 +133,7 @@ export function Sidebar() {
                 sideOffset={6}
                 className="z-50 w-60 rounded-lg border border-line bg-raised p-1 shadow-[var(--shadow-pop)]"
               >
-                <Dropdown.Label className="px-2 py-1.5 text-xs text-ink-3">
+                <Dropdown.Label className="px-2 py-1.5 text-xs text-ink-2">
                   Answers use this person&apos;s access
                 </Dropdown.Label>
                 {employees.map((e) => (
@@ -144,7 +144,7 @@ export function Sidebar() {
                   >
                     <span>
                       {e.name}
-                      <span className="block text-xs text-ink-3">{e.role}</span>
+                      <span className="block text-xs text-ink-2">{e.role}</span>
                     </span>
                     {e.id === previewAs && <Check className="size-3.5" />}
                   </Dropdown.Item>

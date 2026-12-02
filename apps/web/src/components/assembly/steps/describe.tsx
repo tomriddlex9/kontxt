@@ -12,6 +12,8 @@ interface DescribeFields {
   outcomeType: Context["outcomeType"];
   askers: string[];
   sampleQuestions: string;
+  outcomes: string;
+  inputs: string;
 }
 export function DescribeStep({
   d,
@@ -33,6 +35,8 @@ export function DescribeStep({
       question: d.question,
       outcomeType: d.outcomeType,
       askers: d.askers,
+      outcomes: d.outcomes.join("\n"),
+      inputs: d.inputs.join("\n"),
       sampleQuestions: Array.isArray(questions)
         ? questions.join("\n")
         : d.question,
@@ -49,12 +53,22 @@ export function DescribeStep({
     const fields = form.getValues();
     callback.current({
       ...fields,
+      outcomes: fields.outcomes
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      inputs: fields.inputs
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
       sampleQuestions: fields.sampleQuestions
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean),
     });
   };
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
   useEffect(() => {
     const sub = form.watch(() => {
       dirty.current = true;
@@ -65,6 +79,14 @@ export function DescribeStep({
         const fields = form.getValues();
         callback.current({
           ...fields,
+          outcomes: fields.outcomes
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          inputs: fields.inputs
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean),
           sampleQuestions: fields.sampleQuestions
             .split("\n")
             .map((s) => s.trim())
@@ -74,7 +96,7 @@ export function DescribeStep({
     });
     return () => {
       sub.unsubscribe();
-      if (timer.current) clearTimeout(timer.current);
+      flushRef.current();
     };
   }, [form]);
   return (
@@ -94,6 +116,14 @@ export function DescribeStep({
               const fields = form.getValues();
               onAccept({
                 ...fields,
+                outcomes: fields.outcomes
+                  .split("\n")
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                inputs: fields.inputs
+                  .split("\n")
+                  .map((s) => s.trim())
+                  .filter(Boolean),
                 sampleQuestions: fields.sampleQuestions
                   .split("\n")
                   .map((s) => s.trim())
@@ -103,7 +133,12 @@ export function DescribeStep({
           />
         </div>
         <form
-          onBlur={flush}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              flush();
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             flush();
@@ -147,6 +182,24 @@ export function DescribeStep({
               )}
             </div>
           </fieldset>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm">
+              Possible outcomes (one per line)
+              <textarea
+                className="mt-2 w-full rounded border border-line bg-raised p-3 text-sm"
+                rows={4}
+                {...form.register("outcomes")}
+              />
+            </label>
+            <label className="block text-sm">
+              Inputs needed (one per line)
+              <textarea
+                className="mt-2 w-full rounded border border-line bg-raised p-3 text-sm"
+                rows={4}
+                {...form.register("inputs")}
+              />
+            </label>
+          </div>
           <label className="block text-sm">
             Sample questions (one per line)
             <textarea

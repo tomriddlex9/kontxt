@@ -1,6 +1,9 @@
 "use client";
-import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { useRuntimeContexts } from "@/lib/hooks/use-runtime-contexts";
+import { canAccess } from "@/lib/permissions";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
 import { api, json } from "@/lib/api/client";
@@ -18,10 +21,23 @@ const examples = [
 ];
 export function AskView() {
   const params = useSearchParams();
+  const router = useRouter();
+  const runtime = useRuntimeContexts();
+  const selectedId = params.get("context") ?? "";
   const [question, setQuestion] = useState(params.get("q") ?? "");
   const [pkg, setPackage] = useState<ContextPackage>();
   const previewAs = useUi((s) => s.previewAs);
-  const { runs } = useWorkspace();
+  const { runs, user } = useWorkspace();
+  const unavailable = Boolean(
+    selectedId &&
+    runtime.isSuccess &&
+    !runtime.data.some((item) => item.id === selectedId),
+  );
+  const blocked =
+    runtime.isPending ||
+    runtime.isError ||
+    !runtime.data?.length ||
+    unavailable;
   const refresh = useRefreshWorkspace();
   const ask = useMutation({
     mutationFn: (text: string) =>
@@ -29,6 +45,9 @@ export function AskView() {
         "/ask",
         json({
           question: text,
+          ...(params.get("context")
+            ? { context_id: params.get("context") }
+            : {}),
           ...(previewAs ? { preview_as: previewAs } : {}),
         }),
       ),
@@ -52,6 +71,13 @@ export function AskView() {
       void refresh();
     },
   });
+  const resetAsk = ask.reset;
+  const resetRerun = rerun.reset;
+  useEffect(() => {
+    setPackage(undefined);
+    resetAsk();
+    resetRerun();
+  }, [previewAs, selectedId, resetAsk, resetRerun]);
   const pending = ask.isPending || rerun.isPending;
   return (
     <div className="mx-auto max-w-3xl">
@@ -63,10 +89,70 @@ export function AskView() {
       <p className="mt-2 text-sm text-ink-2">
         Approved rules, source citations and the facts behind every answer.
       </p>
+      <div className="mt-5">
+        <label className="text-xs text-ink-2">
+          Published Context
+          <select
+            aria-label="Published Context"
+            className="mt-1 block max-w-full rounded border border-line bg-raised p-2 text-sm text-ink"
+            value={selectedId}
+            disabled={runtime.isPending || runtime.isError}
+            onChange={(event) => {
+              const next = new URLSearchParams(params.toString());
+              if (event.target.value) next.set("context", event.target.value);
+              else next.delete("context");
+              router.replace(`?${next}`);
+            }}
+          >
+            <option value="">Find a published Context from my question</option>
+            {unavailable && (
+              <option value={selectedId} disabled>
+                Unavailable Context selection
+              </option>
+            )}
+            {runtime.data?.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · v{item.version}
+              </option>
+            ))}
+          </select>
+        </label>
+        {runtime.isPending && (
+          <p role="status" className="mt-2 text-xs text-ink-2">
+            Loading published runtime Contexts…
+          </p>
+        )}
+        {runtime.error && (
+          <ErrorState
+            error={runtime.error}
+            retry={() => void runtime.refetch()}
+          />
+        )}
+        {runtime.isSuccess && (unavailable || runtime.data.length === 0) && (
+          <p role="status" className="mt-2 text-sm text-ink-2">
+            {unavailable
+              ? "This Context has no published runtime artifact."
+              : "No published runtime Contexts are available in your scope."}{" "}
+            {selectedId && canAccess(user.roles, "contexts") ? (
+              <Link
+                className="underline"
+                href={`/contexts/${selectedId}/assemble?step=publish`}
+              >
+                Review Assembly and readiness
+              </Link>
+            ) : (
+              "Ask the Context owner to review publication and caller access."
+            )}
+          </p>
+        )}
+      </div>
       <form
         className="mt-6 flex gap-2 rounded-lg border border-line bg-raised p-2"
         onSubmit={(event) => {
           event.preventDefault();
+          if (blocked) return;
+          setPackage(undefined);
+          rerun.reset();
           ask.mutate(question);
         }}
       >
@@ -85,7 +171,7 @@ export function AskView() {
         />
         <button
           type="submit"
-          disabled={pending || question.trim().length < 3}
+          disabled={pending || blocked || question.trim().length < 3}
           aria-label="Ask"
           className="grid size-9 place-items-center rounded-md bg-ink text-white disabled:opacity-40"
         >
@@ -94,7 +180,13 @@ export function AskView() {
       </form>
       {!pkg && (
         <div className="mt-4 flex flex-wrap gap-2">
-          {examples.map((text) => (
+          {(previewAs
+            ? [
+                "Can I take 5 days leave from 14 Dec then work from Dubai for 10 days?",
+                "Can I take 3 days leave from 14 Dec?",
+              ]
+            : examples
+          ).map((text) => (
             <button
               key={text}
               className="rounded-full border border-line bg-raised px-3 py-2 text-left text-xs"
@@ -102,7 +194,7 @@ export function AskView() {
                 setQuestion(text);
                 ask.mutate(text);
               }}
-              disabled={pending}
+              disabled={pending || blocked}
             >
               {text}
             </button>
@@ -112,7 +204,7 @@ export function AskView() {
       {(ask.isError || rerun.isError) && (
         <ErrorState
           error={ask.error ?? rerun.error}
-          retry={() => ask.mutate(question)}
+          retry={blocked ? undefined : () => ask.mutate(question)}
         />
       )}
       <div aria-live="polite" aria-busy={pending} className="mt-6 space-y-4">
@@ -126,15 +218,14 @@ export function AskView() {
           <>
             <Understood
               input={pkg.inputs}
-              contextId={pkg.context.id}
               onChange={(inputs) => rerun.mutate(inputs)}
-              disabled={pending}
+              disabled={pending || blocked}
             />
             <AnswerCard pkg={pkg} />
           </>
         )}
       </div>
-      {!pkg && (
+      {!pkg && !previewAs && (
         <section className="mt-12">
           <h2 className="text-sm font-semibold">Recent questions</h2>
           {runs.length === 0 ? (

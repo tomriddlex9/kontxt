@@ -42,11 +42,11 @@ export function Trace({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-[13px] text-ink">
-                <span className={cn(s.status === "skip" && "text-ink-3")}>
+                <span className={cn(s.status === "skip" && "text-ink-2")}>
                   {s.label}
                 </span>
                 {engineer && (
-                  <span className="font-mono text-[11px] text-ink-3">
+                  <span className="font-mono text-[11px] text-ink-2">
                     req {s.req}
                   </span>
                 )}

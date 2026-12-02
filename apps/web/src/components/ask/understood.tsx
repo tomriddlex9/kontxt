@@ -1,6 +1,7 @@
 "use client";
 import * as Popover from "@radix-ui/react-popover";
 import { useWorkspace } from "@/lib/hooks/use-workspace";
+import { useUi } from "@/lib/store";
 import { Input, Select } from "@/components/ui/input";
 function Chip({
   label,
@@ -30,16 +31,15 @@ function Chip({
 }
 export function Understood({
   input,
-  contextId,
   onChange,
   disabled,
 }: {
   input: Record<string, unknown>;
-  contextId: string;
   onChange: (i: Record<string, unknown>) => void;
   disabled?: boolean;
 }) {
   const { employees } = useWorkspace();
+  const previewAs = useUi((state) => state.previewAs);
   const set = (key: string, value: unknown) =>
     onChange({ ...input, [key]: value });
   const person = employees.find((e) => e.id === input.employee_id);
@@ -49,6 +49,7 @@ export function Understood({
       <Chip label="Person" value={person?.name ?? "Not named"}>
         <Select
           aria-label="Person"
+          disabled={Boolean(previewAs)}
           value={String(input.employee_id ?? "")}
           onChange={(e) => set("employee_id", e.target.value)}
         >
@@ -60,25 +61,28 @@ export function Understood({
           ))}
         </Select>
       </Chip>
-      <Chip label="Leave" value={`${input.days ?? 0} days`}>
-        <Input
-          aria-label="Leave days"
-          type="number"
-          min={1}
-          max={60}
-          value={String(input.days ?? 1)}
-          onChange={(e) => set("days", Number(e.target.value))}
-        />
-      </Chip>
-      <Chip label="From" value={String(input.start_date ?? "Not given")}>
-        <Input
-          aria-label="Start date"
-          type="date"
-          value={String(input.start_date ?? "")}
-          onChange={(e) => set("start_date", e.target.value)}
-        />
-      </Chip>
-      {contextId === "ctx_wfa" && (
+      {"days" in input && (
+        <Chip label="Leave" value={`${input.days ?? 0} days`}>
+          <Input
+            aria-label="Leave days"
+            type="number"
+            min={1}
+            value={String(input.days ?? 1)}
+            onChange={(e) => set("days", Number(e.target.value))}
+          />
+        </Chip>
+      )}
+      {"start_date" in input && (
+        <Chip label="From" value={String(input.start_date ?? "Not given")}>
+          <Input
+            aria-label="Start date"
+            type="date"
+            value={String(input.start_date ?? "")}
+            onChange={(e) => set("start_date", e.target.value)}
+          />
+        </Chip>
+      )}
+      {("destination" in input || "abroad_days" in input) && (
         <>
           <Chip
             label="Abroad in"
@@ -95,13 +99,48 @@ export function Understood({
               aria-label="Days abroad"
               type="number"
               min={1}
-              max={60}
               value={String(input.abroad_days ?? 1)}
               onChange={(e) => set("abroad_days", Number(e.target.value))}
             />
           </Chip>
         </>
       )}
+      {Object.entries(input)
+        .filter(
+          ([key, value]) =>
+            ![
+              "employee_id",
+              "days",
+              "start_date",
+              "destination",
+              "abroad_days",
+            ].includes(key) &&
+            (value === null ||
+              ["string", "number", "boolean"].includes(typeof value)),
+        )
+        .map(([key, value]) => (
+          <Chip
+            key={key}
+            label={key.replaceAll("_", " ")}
+            value={String(value ?? "Not given")}
+          >
+            <Input
+              aria-label={key.replaceAll("_", " ")}
+              type={typeof value === "number" ? "number" : "text"}
+              value={String(value ?? "")}
+              onChange={(event) =>
+                set(
+                  key,
+                  typeof value === "number"
+                    ? Number(event.target.value)
+                    : typeof value === "boolean"
+                      ? event.target.value === "true"
+                      : event.target.value,
+                )
+              }
+            />
+          </Chip>
+        ))}
     </fieldset>
   );
 }

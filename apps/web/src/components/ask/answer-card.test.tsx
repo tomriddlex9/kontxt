@@ -79,3 +79,75 @@ describe("generic Context outputs", () => {
     );
   });
 });
+
+describe("units and explicit exception effects", () => {
+  it("preserves zero values with the declared unit", () => {
+    render(
+      <AnswerCard
+        pkg={{
+          ...missingPackage,
+          wording: undefined,
+          missing: [],
+          outcome: { type: "value", value: 0, status: "answered", unit: "USD" },
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("0");
+    expect(screen.getByText("USD", { exact: true })).toBeVisible();
+  });
+  it("shows not applicable without presenting a numeric unit as an amount", () => {
+    render(
+      <AnswerCard
+        pkg={{
+          ...missingPackage,
+          wording: undefined,
+          missing: [],
+          outcome: {
+            type: "value",
+            value: null,
+            status: "not_applicable",
+            unit: "USD",
+          },
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
+      "Not applicable",
+    );
+    expect(screen.queryByText("USD", { exact: true })).not.toBeInTheDocument();
+  });
+  it("retains failed rule evidence alongside an applied allow exception", () => {
+    render(
+      <AnswerCard
+        expanded
+        pkg={{
+          ...missingPackage,
+          rules: [
+            {
+              id: "r_cap",
+              kp: "Policy",
+              text: "Ordinary cap exceeded",
+              status: "not_met",
+              page: 2,
+              overridden_by: ["r_exception"],
+            },
+            {
+              id: "r_exception",
+              kp: "Policy",
+              text: "Approved exception applies",
+              status: "applied",
+              page: 3,
+              kind: "exception",
+              effect: "allow",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("Ordinary cap exceeded")).toBeVisible();
+    expect(
+      screen.getByText("An applied exception overrides this rule."),
+    ).toBeVisible();
+    expect(screen.getByText("Effect: Allows the request")).toBeVisible();
+  });
+});

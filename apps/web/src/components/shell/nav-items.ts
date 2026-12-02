@@ -6,6 +6,7 @@ import {
   MessageSquareText,
   Settings,
   ShieldCheck,
+  ScrollText,
   Workflow,
 } from "lucide-react";
 
@@ -21,4 +22,5 @@ export const platformNav = [
 export const adminNav = [
   { href: "/settings", label: "Configuration", icon: Settings },
   { href: "/admin", label: "Admin", icon: ShieldCheck },
+  { href: "/audit", label: "Access & audit", icon: ScrollText },
 ];

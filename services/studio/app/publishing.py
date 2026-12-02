@@ -9,16 +9,17 @@ import copy
 import hashlib
 import json
 import os
+import re
 from datetime import date
 
 import httpx
 import jwt
 
+from app.application.contexts import document, valid_callers
 from app.auth import fail
 from app.config import ROOT, Settings, project_path
 from app.contracts import validate
 from app.db import VersionRecord
-from app.domain import document
 
 TERM_VARS = {"g_tenure": "employee.service_days", "g_emptype": "employee.employment_type",
              "g_balance": "leave.pl_balance", "g_remote": "remote.days_used", "g_vpn": "device.vpn_enrolled",
@@ -65,7 +66,7 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
             fail(422, "template_pin_required", "This executable template requires all of its original policy pins")
         pin, snapshot = pair
         rule = copy.deepcopy(original)
-        source_rule_id = original["id"].removeprefix("remote_").removeprefix("device_")
+        source_rule_id = original.get("source_rule_id") or original["id"].removeprefix("remote_").removeprefix("device_")
         source = next((r for r in snapshot["rules"] if r["id"] == source_rule_id), None)
         if source_rule_id not in pin["ruleIds"]:
             fail(422, "rule_not_selected", "Every executable rule must be selected in its exact policy pin")
@@ -114,6 +115,10 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
         if not output_expr:
             fail(422, "output_expression_required", "Provide a reviewed CEL output expression for this Context")
         manifest["intent"]["output_expr"] = output_expr
+    if logic.get("outputUnit"):
+        if value["outcomeType"] != "value":
+            fail(422, "unit_not_applicable", "Only a value Context can specify an output unit")
+        manifest["intent"]["output_unit"] = logic["outputUnit"]
     if logic.get("order"):
         if sorted(logic["order"]) != sorted(r["id"] for r in rules):
             fail(422, "invalid_rule_order", "Rule order must include every compiled rule exactly once")
@@ -121,10 +126,77 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
     signed_version = execution_version or v.version
     manifest.update(context_id=v.context_id, name=value["name"], version=signed_version, status=status, rules=rules)
     publish = v.assembly.get("steps", {}).get("publish", {})
-    manifest["governance"] = {"callers": ["asker", "context_owner", "admin", "domain_admin", "reviewer"],
+    callers = value.get("callers", [])
+    if status == "live" and not valid_callers(db, v.context_id, value["domain"], callers):
+        fail(422, "caller_scope_required", "Choose valid roles or registered app and agent IDs scoped to this Context")
+    manifest["governance"] = {"callers": callers if status == "live" else ["context_owner", "admin", "domain_admin", "reviewer"],
                                "domains": [value["domain"]],
                                "effective_from": publish.get("effectiveFrom", date.today().isoformat()),
                                "review_by": value["reviewBy"]}
+    settings_record = document(db, "settings", "defaults")
+    max_depth = settings_record.document.get("maxChainDepth", 2) if settings_record else 2
+    if manifest["chains"] and max_depth == 0:
+        fail(422, "chaining_disabled", "Context chaining is disabled in Configuration")
+    for chain in manifest["chains"]:
+        child = db.get(VersionRecord, f"{chain['context_id']}@{chain['version']}")
+        if not child or child.state not in {"live", "needs_attention", "expiring"} or not child.manifest:
+            fail(422, "chain_unavailable", "A chained Context must reference an exact published Manifest")
+        if max_depth < 2 and child.manifest.get("chains"):
+            fail(422, "chain_depth_exceeded", "This chain exceeds the configured maximum depth")
+    needed_fields = {}
+    for binding in manifest["bindings"]:
+        if binding["source"] == "question":
+            continue
+        if binding["source"] == "derived":
+            match = re.fullmatch(r"(?:days_since|working_days_until)\(([a-z_]+)\.([a-z_]+)\)", binding["expr"])
+            if not match:
+                fail(422, "unsupported_calculation", "Use a supported typed calculation for a derived fact")
+            source, field = match.groups()
+            if source == "request":
+                continue
+        else:
+            source, field = binding["source"], binding["field"]
+        needed_fields.setdefault(source, set()).add(field)
+    for relationship in manifest["relationships"]:
+        for side in ("left", "right"):
+            source, _, field = relationship[side].partition(".")
+            needed_fields.setdefault(source, set()).add(field)
+    grants = v.assembly.get("accessGrants", {})
+    allowed = []
+    pii_fields = {}
+    for source, fields in needed_fields.items():
+        product_id = "dp_" + source
+        if product_id not in value["dataProducts"]:
+            fail(422, "data_product_not_selected", "Every source read must be selected in this Context's data products")
+        product = document(db, "dataProducts", product_id)
+        access = product.document.get("access") if product else None
+        scope_grant = grants.get(product_id, {})
+        permitted = access == "granted" or scope_grant.get(status) == "granted" or (
+            status == "test" and (access == "test" or scope_grant.get("test") == "granted")
+        )
+        if not permitted:
+            fail(403, "data_access_required", f"The data owner must grant {status} access to {product_id} before this Context runs")
+        known_fields = {field["name"] for table in product.document["tables"] for field in table["fields"]}
+        for table in product.document["tables"]:
+            for field in table["fields"]:
+                key = (source, field["name"])
+                pii_fields[key] = pii_fields.get(key, False) or bool(field.get("pii"))
+        if set(fields) - known_fields:
+            fail(422, "catalog_field_missing", "A required binding or join field is missing from the approved data catalog")
+        allowed.append({"data_product": source, "mode": status, "fields": sorted(fields)})
+    manifest["governance"]["access"] = allowed
+    for binding in manifest["bindings"]:
+        source, field = binding["source"], binding.get("field")
+        if source == "derived":
+            match = re.fullmatch(r"(?:days_since|working_days_until)\(([a-z_]+)\.([a-z_]+)\)", binding["expr"])
+            if match:
+                source, field = match.groups()
+        if pii_fields.get((source, field)) or binding.get("pii"):
+            binding["pii"] = True
+    manifest["knowledge_pins"] = [{"kp_id": pin["kpId"], "kp_version": pin["version"],
+        "payload_hash": "sha256:" + hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":"),
+                                                             ensure_ascii=False).encode()).hexdigest()}
+        for pin, snapshot in snapshots.values()]
     body = {k: x for k, x in manifest.items() if k not in {"manifest_hash", "signature"}}
     # The cross-language canonical body uses sorted keys and UTF-8, with no optional whitespace.
     digest = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
@@ -141,13 +213,22 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
 
 
 def register_manifest(manifest: dict, settings: Settings):
+    from opentelemetry.propagate import inject
     if not settings.internal_service_token:
         fail(503, "service_token_missing", "Configure the internal service token before running or publishing Contexts")
+    headers = {"Authorization": "Bearer " + settings.internal_service_token}
+    inject(headers)
     try:
         response = httpx.post(settings.orchestrator_url + "/v1/manifests", json=manifest,
-                              headers={"Authorization": "Bearer " + settings.internal_service_token}, timeout=15)
+                              headers=headers, timeout=15)
     except httpx.RequestError:
         fail(503, "runtime_unavailable", "The Orchestrator is unavailable. Start it and retry")
     if response.status_code >= 400:
+        try:
+            code = response.json().get("code")
+        except (ValueError, AttributeError):
+            code = None
+        if code == "sensitive_output_restricted":
+            fail(422, code, "Output expressions cannot expose sensitive facts; choose a non-sensitive output")
         fail(422 if response.status_code < 500 else 503, "manifest_rejected",
              "The Orchestrator rejected the compiled Manifest. Check its rule and mapping diagnostics")

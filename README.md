@@ -4,7 +4,7 @@ Context Studio assembles approved policy rules and business data into versioned 
 
 ## Local setup
 
-Prerequisites: Node 22+, pnpm 10.15, Python 3.12 through uv, Go, and Docker Compose. Run `make doctor` to check your tools. Docker Desktop or OrbStack must be running.
+Prerequisites: Node 22+, pnpm 10.15, Python 3.12 through uv, Go 1.27.4+, and Docker Compose. Run `make doctor` to check your tools. Docker Desktop or OrbStack must be running.
 
 ```sh
 make keys       # creates untracked .env and Ed25519 keys; preserves existing values
@@ -25,23 +25,23 @@ make dev
 
 ## Structure and boundaries
 
-| Directory | Responsibility |
-| --- | --- |
-| `apps/web` | Authenticated Next.js application and same-origin backend-for-frontend |
-| `services/studio` | Users, sessions, Context versions, Assembly, governance, catalog, ingestion |
-| `services/orchestrator` | Signed Manifest loading, data gateway, CEL evaluation, Context packages, MCP |
-| `packages/contracts` | Canonical JSON Schemas, API protobuf definitions, generated models |
-| `packages/theme` | Shared Helio theme tokens |
-| `db` | Ordered PostgreSQL migrations and canonical synthetic seed fixtures |
-| `infra` | Local Compose stack and optional telemetry configuration |
-| `tools` | Code generation, local keys/fixture exports, validation and development tools |
-| `docs` | Product guides, architecture decisions, implementation status and runbooks |
+| Directory               | Responsibility                                                                |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `apps/web`              | Authenticated Next.js application and same-origin backend-for-frontend        |
+| `services/studio`       | Users, sessions, Context versions, Assembly, governance, catalog, ingestion   |
+| `services/orchestrator` | Signed Manifest loading, data gateway, CEL evaluation, Context packages, MCP  |
+| `packages/contracts`    | Canonical JSON Schemas, API protobuf definitions, generated models            |
+| `packages/theme`        | Shared Helio theme tokens                                                     |
+| `db`                    | Ordered PostgreSQL migrations and canonical synthetic seed fixtures           |
+| `infra`                 | Local Compose stack and optional telemetry configuration                      |
+| `tools`                 | Code generation, local keys/fixture exports, validation and development tools |
+| `docs`                  | Product guides, architecture decisions, implementation status and runbooks    |
 
 Read [the product architecture plan](docs/Helio%20Context%20Layer%20%E2%80%94%20Product,%20UX%20%26%20Architecture%20Plan.md), [the frontend guide](docs/FRONTEND_GUIDE_1.md), and [the local architecture decisions](docs/architecture/decisions.md).
 
 ## Contracts and checks
 
-Update `packages/contracts/schemas/models.schema.json` before changing a shared model. Run `pnpm codegen` to regenerate TypeScript, Zod, Python, Go, and frontend fixtures. Generated output is committed and checked for drift. API protocol definitions live under `packages/contracts/proto/contextstudio/v1`; protobuf generation is a separate explicit Buf command.
+Update `packages/contracts/schemas/models.schema.json` before changing a shared model. Run `pnpm codegen` to regenerate TypeScript, Zod, Python, Go, and frontend fixtures. Generated output is committed and checked for drift. API protocol definitions live under `packages/contracts/proto/contextstudio/v1`; protobuf generation uses the pinned Buf plugins through `pnpm codegen:rpc` (`make bootstrap-rpc` installs Buf).
 
 ```sh
 make check       # schema/codegen, web lint/types/tests, Python lint/tests, Go race tests, secret guard
@@ -62,7 +62,7 @@ set -a
 set +a
 make migrate
 make seed
-uv run --project services/studio uvicorn app.main:app --port 18000
+uv run --project services/studio uvicorn app.main:app --port 18000 --no-access-log
 ```
 
 In another terminal with the same environment:
@@ -73,7 +73,13 @@ cd services/orchestrator
 go run ./cmd/orchestrator
 ```
 
-Then run `make dev` in a third terminal. All fixture data is synthetic. `NEXT_PUBLIC_MOCKS=on` is reserved for explicit frontend development/testing; real service failures never silently produce fixture outcomes.
+Start the durable worker in another terminal with the same environment:
+
+```sh
+uv run --project services/studio python -m app.workers.temporal
+```
+
+Then run `make dev`. All fixture data is synthetic. `NEXT_PUBLIC_MOCKS=on` is reserved for explicit frontend development/testing; real service failures never silently produce fixture outcomes.
 
 ## Local scope
 

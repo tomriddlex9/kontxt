@@ -19,6 +19,7 @@ type Grant struct {
 	Fields      []string `json:"fields"`
 }
 type Input struct {
+	ContextID      string             `json:"context_id"`
 	Principal      identity.Principal `json:"principal"`
 	ContextDomains []string           `json:"context_domains"`
 	ContextCallers []string           `json:"context_callers"`

@@ -19,7 +19,10 @@ func NewCompiler() (Compiler, error) { return simpleCompiler{}, nil }
 
 type node func(v Vars) (any, error)
 
-type simpleProgram struct{ root node }
+type simpleProgram struct {
+	root     node
+	accesses []string
+}
 
 func (simpleCompiler) Compile(expr string) (Program, error) {
 	p := &parser{toks: lex(expr)}
@@ -30,7 +33,13 @@ func (simpleCompiler) Compile(expr string) (Program, error) {
 	if p.i != len(p.toks) {
 		return nil, fmt.Errorf("unexpected %q", p.toks[p.i])
 	}
-	return simpleProgram{root: n}, nil
+	accesses := []string{}
+	for _, tok := range p.toks {
+		if strings.Contains(tok, ".") && !strings.HasPrefix(tok, "'") {
+			accesses = append(accesses, tok)
+		}
+	}
+	return simpleProgram{root: n, accesses: accesses}, nil
 }
 
 func (s simpleProgram) EvalValue(v Vars) (any, error) { return s.root(v) }
@@ -303,3 +312,5 @@ func compare(op string, a, b any) (any, error) {
 	}
 	return nil, fmt.Errorf("operator %s needs numbers", op)
 }
+
+func (s simpleProgram) Accesses() []string { return append([]string(nil), s.accesses...) }

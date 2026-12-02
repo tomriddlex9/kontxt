@@ -51,16 +51,22 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 	if req.Today != "" && req.Mode != "test" {
 		return nil, fmt.Errorf("today is only accepted in test mode")
 	}
+	if principal.IsMachine() && req.Mode != "live" {
+		return nil, ErrForbidden
+	}
 	if req.Mode == "test" && !principal.HasRole("context_owner", "admin", "domain_admin", "reviewer") {
 		return nil, ErrForbidden
 	}
 	if req.EmployeeID == "" {
 		req.EmployeeID = principal.EmployeeID
+		if principal.IsMachine() && req.EmployeeID == "" {
+			return nil, fmt.Errorf("send employee_id from the client's explicit employee scope")
+		}
 	}
 	if req.Mode == "live" && strings.HasPrefix(req.EmployeeID, "TEST_") {
 		return nil, ErrForbidden
 	}
-	if req.EmployeeID == "" || (req.EmployeeID != principal.EmployeeID && !principal.CanPreview()) {
+	if req.EmployeeID == "" || !principal.CanUseEmployee(req.EmployeeID) {
 		return nil, ErrForbidden
 	}
 	p, err := e.resolve(id, req, principal)
@@ -94,7 +100,30 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 	for k, v := range req.Inputs {
 		inputs[k] = v
 	}
+	sensitiveInputs := false
+	for _, b := range m.Bindings {
+		if b.PII {
+			field := ""
+			if b.Source == "question" {
+				field = b.Field
+			}
+			if b.Source == "derived" {
+				_, argument, ok := strings.Cut(b.Expr, "(request.")
+				if ok {
+					field = strings.TrimSuffix(argument, ")")
+				}
+			}
+			if _, exists := inputs[field]; field != "" && exists {
+				inputs[field] = "[redacted]"
+				sensitiveInputs = true
+			}
+		}
+	}
 	res := &Result{CreatedAt: start.UTC().Format(time.RFC3339Nano), CallerID: principal.Subject, CallerKind: kind, Mode: req.Mode, RunID: "run_" + randomID(12), TraceID: randomID(16), Context: ContextRef{m.ContextID, m.Name, m.Version}, Outcome: Outcome{Type: m.Intent.OutcomeType, Value: "yes", Status: "answered"}, Conditions: []Condition{}, Rules: []RuleResult{}, Facts: []Fact{}, Missing: []Missing{}, Citations: []Citation{}, Steps: []Step{}, Inputs: inputs}
+	res.SensitiveInputs = sensitiveInputs
+	if principal.IsMachine() {
+		res.PrincipalGrantVersion = principal.GrantVersion
+	}
 	if principal.PreviewAs != "" {
 		res.Preview = &Preview{ActorID: principal.Subject, SubjectID: principal.PreviewAs, EmployeeID: principal.EmployeeID}
 	}
@@ -112,7 +141,7 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 	mark(4, "Load pinned rules", 3, time.Now(), "ok", "Programs compiled before requests")
 	fields := requiredFields(m)
 	tf := time.Now()
-	results := e.gw.FetchAll(ctx, m.Sources, gateway.Request{Principal: principal, EmployeeID: req.EmployeeID, Mode: req.Mode, Fields: fields, ContextDomains: m.Governance.Domains, ContextCallers: m.Governance.Callers, Grants: m.Governance.Access, ExplicitAccess: m.ExplicitAccess()})
+	results := e.gw.FetchAll(ctx, m.Sources, gateway.Request{ContextID: m.ContextID, Principal: principal, EmployeeID: req.EmployeeID, Mode: req.Mode, Fields: fields, ContextDomains: m.Governance.Domains, ContextCallers: m.Governance.Callers, Grants: m.Governance.Access, ExplicitAccess: m.ExplicitAccess()})
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -122,10 +151,18 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 			return nil, ErrForbidden
 		}
 		if r.Err != nil {
+			status = "error"
+		} else if len(r.Data) == 0 && status == "ok" {
 			status = "warn"
 		}
 	}
-	mark(5, "Fetch data through gateway", 4, tf, status, "Authorized fields fetched in parallel")
+	detail := "Authorized fields fetched in parallel"
+	if status == "error" {
+		detail = "One or more sources failed; required facts unavailable"
+	} else if status == "warn" {
+		detail = "One or more expected records were absent"
+	}
+	mark(5, "Fetch data through gateway", 4, tf, status, detail)
 	tj := time.Now()
 	joined, linkMissing := joinRecords(m, results)
 	vars, missing, facts := bind(m, joined, req, today, e.clock())
@@ -200,6 +237,16 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 			continue
 		}
 		mergeChild(res, child)
+		if child.SensitiveInputs {
+			res.SensitiveInputs = true
+			for field, value := range child.Inputs {
+				if value == "[redacted]" {
+					if _, exists := res.Inputs[field]; exists {
+						res.Inputs[field] = value
+					}
+				}
+			}
+		}
 		chainStatus = "ok"
 		chainDetail = "Pinned child run " + child.RunID
 	}

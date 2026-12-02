@@ -20,11 +20,17 @@
     "codegen:check": "node tools/codegen/generate.mjs --check",
     "contracts:check": "uv run --project services/studio python tools/codegen/validate.py",
     "format:check": "prettier --check package.json pnpm-workspace.yaml turbo.json",
-    "check": "make check"
+    "check": "make check",
+    "codegen:rpc": "node tools/codegen/rpc.mjs"
   },
   "devDependencies": {
     "turbo": "^2.6.1",
     "prettier": "^3.6.2",
     "lefthook": "^2.0.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss": "^8.5.23"
+    }
   }
 }

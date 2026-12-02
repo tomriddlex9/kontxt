@@ -48,8 +48,11 @@ func mergeChild(parent, child *Result) {
 	}
 	for _, f := range child.Facts {
 		exists := false
-		for _, own := range parent.Facts {
+		for i, own := range parent.Facts {
 			if own.Term == f.Term && own.Source == f.Source {
+				if f.Value == "[redacted]" {
+					parent.Facts[i].Value = "[redacted]"
+				}
 				exists = true
 			}
 		}

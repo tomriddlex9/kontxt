@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"contextstudio/orchestrator/internal/engine"
+	"contextstudio/orchestrator/internal/identity"
 	"contextstudio/orchestrator/internal/manifest"
 )
 
@@ -72,8 +73,11 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(202)
 	case "tools/list":
 		tools := []map[string]any{{"name": "find_context", "description": "Find permitted Live Contexts by question.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"question": map[string]string{"type": "string"}}, "required": []string{"question"}, "additionalProperties": false}}, {"name": "resolve_context", "description": "Resolve a question using approved rules. Quote the outcome, conditions and citations faithfully.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"question": map[string]string{"type": "string"}}, "required": []string{"question"}, "additionalProperties": false}}}
+		if p.IsMachine() {
+			tools[1]["inputSchema"] = machineToolSchema(tools[1]["inputSchema"].(map[string]any), p)
+		}
 		for _, m := range contexts {
-			tools = append(tools, map[string]any{"name": names[m.ContextID], "description": "Run " + m.Name + " using approved rules. Preserve outcome, conditions and citations.", "inputSchema": m.Intent.InputSchema})
+			tools = append(tools, map[string]any{"name": names[m.ContextID], "description": "Run " + m.Name + " using approved rules. Preserve outcome, conditions and citations.", "inputSchema": machineToolSchema(m.Intent.InputSchema, p), "_meta": map[string]string{"context_id": m.ContextID, "version": m.Version}})
 		}
 		respond(map[string]any{"tools": tools})
 	case "tools/call":
@@ -97,11 +101,27 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id := ""
-		run := engine.Request{EmployeeID: p.EmployeeID, Inputs: call.Arguments}
+		arguments := map[string]any{}
+		for k, v := range call.Arguments {
+			arguments[k] = v
+		}
+		employee := p.EmployeeID
+		if p.IsMachine() {
+			if value, provided := arguments["employee_id"]; provided {
+				target, ok := value.(string)
+				if !ok || !p.CanUseEmployee(target) {
+					respond(mcpContent(map[string]string{"code": "forbidden", "message": "Choose an employee in this client's scope"}, true))
+					return
+				}
+				employee = target
+				delete(arguments, "employee_id")
+			}
+		}
+		run := engine.Request{EmployeeID: employee, Inputs: arguments}
 		if call.Name == "resolve_context" {
 			question, _ := call.Arguments["question"].(string)
 			var err error
-			id, run, err = s.prepareAsk(AskRequest{Question: question}, p)
+			id, run, err = s.prepareAsk(AskRequest{Question: question, EmployeeID: employee}, p)
 			if err != nil {
 				code := "needs_clarification"
 				if errors.Is(err, engine.ErrForbidden) {
@@ -145,4 +165,27 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 func mcpContent(v any, isError bool) map[string]any {
 	raw, _ := json.Marshal(v)
 	return map[string]any{"content": []map[string]string{{"type": "text", "text": string(raw)}}, "isError": isError}
+}
+
+func machineToolSchema(original map[string]any, p identity.Principal) map[string]any {
+	if !p.IsMachine() {
+		return original
+	}
+	raw, _ := json.Marshal(original)
+	var schema map[string]any
+	_ = json.Unmarshal(raw, &schema)
+	if schema == nil {
+		schema = map[string]any{"type": "object"}
+	}
+	properties, _ := schema["properties"].(map[string]any)
+	if properties == nil {
+		properties = map[string]any{}
+		schema["properties"] = properties
+	}
+	properties["employee_id"] = map[string]any{"type": "string", "enum": p.EmployeeIDs, "description": "Transport subject; must be one of this client's explicit employee scopes"}
+	if len(p.EmployeeIDs) > 1 {
+		required, _ := schema["required"].([]any)
+		schema["required"] = append(required, "employee_id")
+	}
+	return schema
 }

@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+test.use({ trace: "off", video: "off", screenshot: "off" });
+
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
 test.describe("integrated Context Studio", () => {

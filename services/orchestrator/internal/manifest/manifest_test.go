@@ -46,6 +46,7 @@ func TestOptionalWireValuesSurviveSignedRoundTrip(t *testing.T) {
 	_ = json.Unmarshal(raw, &document)
 	document["governance"].(map[string]any)["access"] = []any{}
 	document["knowledge_pins"] = []any{}
+	document["bindings"].([]any)[0].(map[string]any)["pii"] = false
 	document["conditions"].([]any)[0].(map[string]any)["when"] = ""
 	raw, _ = json.Marshal(document)
 	var parsed manifest.Manifest
@@ -64,7 +65,7 @@ func TestOptionalWireValuesSurviveSignedRoundTrip(t *testing.T) {
 	if err = roundTrip.Verify(pub); err != nil {
 		t.Fatalf("optional presence invalidated publisher signature: %v", err)
 	}
-	if !bytes.Contains(encoded, []byte(`"access":[]`)) || !bytes.Contains(encoded, []byte(`"when":""`)) {
+	if !bytes.Contains(encoded, []byte(`"access":[]`)) || !bytes.Contains(encoded, []byte(`"when":""`)) || !bytes.Contains(encoded, []byte(`"pii":false`)) {
 		t.Fatal("explicit signed optional values collapsed to defaults")
 	}
 	roundTrip.Name = "tampered"

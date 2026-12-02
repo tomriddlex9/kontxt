@@ -47,3 +47,17 @@ The optional OTel Collector profile accepts local OTLP signals. Merely running t
 ## Deferred integrations
 
 User-approved initial scope is local Docker Compose and synthetic fixtures. No cloud resources, directory SSO, real source credentials, external notifications, or private production LLM endpoints are provisioned. These adapters must fail clearly when unconfigured and must never advertise simulated behavior as production integration.
+
+## Runtime persistence and versions
+
+Go 1.27.4 is the minimum runtime toolchain after dependency scanning. Manifest plans and hot fact caches are process-local and rebuildable; accepted runs, signed dynamically published Manifests, and retirement tombstones have encrypted, fsynced local storage. Publication validates and compiles before persisting, then activates only after the durable write. Restore verifies signatures before listening. Losing a cache never authorizes a source read or changes an exact published version.
+
+The durable callback spool acknowledges deletion only after Studio accepts the exact run with HTTP 201. Duplicate callbacks must match the saved package and caller/mode. Retired or deactivated identities do not erase already-authorized historical evidence.
+
+## Workflow boundaries
+
+Temporal histories contain identifiers, trace context and reviewed artifact fingerprints, not employee records, prompts, credentials or complete packages. The database transaction accepts work into an outbox before asynchronous dispatch. Activities recheck current owner capability, retry idempotently and persist proposals separately from accepted state. Human approvals remain explicit commands; a timer cannot approve or publish. Long approval waits roll over bounded histories while preserving their original deadline.
+
+## Machine principals
+
+App and agent callers are distinct principals with hashed one-time secrets and explicit Context/domain/employee scopes. They cannot authenticate as human users. Short-lived client claims are checked against a durable current grant version and a signed Manifest's named callers; rotation or disable revokes old claims. Human ownership and sessions still reference real users. An internal callback may record a historical run from a now-disabled known principal without granting new execution rights.

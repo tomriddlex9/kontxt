@@ -1,3 +1,4 @@
+import { upstreamFetch } from "@/lib/server/upstream-fetch";
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -9,7 +10,7 @@ export async function session() {
   const token = (await cookies()).get("cs_session")?.value;
   if (!token) return null;
   try {
-    const res = await fetch(`${studioUrl()}/v1/auth/me`, {
+    const res = await upstreamFetch(`${studioUrl()}/v1/auth/me`, {
       headers: { authorization: `Bearer ${token}` },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
@@ -31,7 +32,7 @@ export async function requireSession() {
 }
 export async function studioGet<T>(path: string): Promise<T> {
   const auth = await requireSession();
-  const res = await fetch(`${studioUrl()}/v1${path}`, {
+  const res = await upstreamFetch(`${studioUrl()}/v1${path}`, {
     headers: { authorization: `Bearer ${auth.token}` },
     cache: "no-store",
     signal: AbortSignal.timeout(10000),

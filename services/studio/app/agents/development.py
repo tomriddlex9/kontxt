@@ -5,8 +5,8 @@ neither read production data nor accept proposals, approve or publish Contexts.
 """
 import copy
 
+from app.application.contexts import docs, document, identity, terms_for, update_step
 from app.auth import fail
-from app.domain import docs, identity, terms_for, update_step
 
 NAMES = {"intake", "intent", "knowledge", "rule_compiler", "mapping", "logic", "test", "review", "triage"}
 
@@ -36,9 +36,13 @@ def propose(agent, db, row, v):
                          "preserves the explicitly selected exact policy versions; it does not infer relevance")]
     if agent == "rule_compiler":
         output = []
-        all_kps = {kp["id"]: kp for kp in docs(db, "kps")}
         for pin in value["pins"]:
-            for rule in all_kps.get(pin["kpId"], {}).get("rules", []):
+            snapshot = document(db, "kpVersions", f"{pin['kpId']}@{pin['version']}")
+            if not snapshot:
+                output.append(proposal(pin["kpId"], {"kind": "compilation_required", "source": pin},
+                                       "the exact pinned snapshot is unavailable; no newer rules were substituted", "low"))
+                continue
+            for rule in snapshot.document.get("rules", []):
                 if rule["id"] not in pin["ruleIds"]:
                     continue
                 key = f"{pin['kpId']}:{rule['id']}"
@@ -65,9 +69,19 @@ def propose(agent, db, row, v):
             "context": value["name"], "policies": value["pins"], "dataProducts": value["dataProducts"],
             "tests": v.assembly.get("tests"), "requiresHumanApproval": True}},
             "summarizes the exact pinned draft and current test evidence for scoped approvers")]
+    cases = [case for case in docs(db, "exceptions") if case["contextId"] == row.id and case["status"] != "fixed"]
+    feedback = [item for item in docs(db, "feedback") if item["contextId"] == row.id and item["status"] == "open"]
+    groups = {}
+    for case in cases:
+        key = (case["fact"], case["owner"])
+        group = groups.setdefault(key, {"fact": case["fact"], "owner": case["owner"], "count": 0, "caseIds": []})
+        group["count"] += case["count"]
+        group["caseIds"].append(case["id"])
     return [proposal(row.id, {"kind": "triage_summary", "contextId": row.id,
-                     "unmappedTerms": [t["id"] for t in terms if t["status"] == "unmapped"]},
-                     "groups explicitly unmapped draft terms; it does not inspect production employee facts")]
+                     "unmappedTerms": [t["id"] for t in terms if t["status"] == "unmapped"],
+                     "missingGroups": list(groups.values()), "feedbackCount": len(feedback),
+                     "feedbackIds": [item["id"] for item in feedback]},
+                     "groups recorded missing-fact cases and owner feedback without reading employee fact values")]
 
 
 def accept_proposal(db, row, v, user, proposal):
@@ -86,5 +100,10 @@ def accept_proposal(db, row, v, user, proposal):
         update_step(db, row, v, user, "knowledge", {"confirmedRules": confirmed}, v.revision)
     elif payload.get("kind") == "compilation_required":
         fail(422, "compilation_required", "Supply and test an exact CEL expression before confirming this rule")
+    elif payload.get("kind") == "triage_summary":
+        from app.application.notifications import add_inbox
+        add_inbox(db, row.owner_id, row.domain, "review", "Review grouped operational feedback",
+                  f"{len(payload.get('missingGroups', []))} missing-fact causes and {payload.get('feedbackCount', 0)} feedback items need review",
+                  "/inbox")
     # Glossary/review/triage proposals acknowledge metadata. They cannot alter
     # readiness gates or grant themselves permissions.

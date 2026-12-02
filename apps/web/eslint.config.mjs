@@ -6,11 +6,12 @@ const config = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
     ignores: [
-      ".next/**",
+      ".next*/**",
       "out/**",
       "storybook-static/**",
       "src/lib/contracts/**",
       "next-env.d.ts",
+      "public/mockServiceWorker.js",
     ],
   },
   {

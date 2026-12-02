@@ -1,18 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useWorkspace } from "@/lib/hooks/use-workspace";
-import { api } from "@/lib/api/client";
+import { api, json } from "@/lib/api/client";
 import type {
   AgentRunSummary,
   EgressEventSummary,
+  ExceptionCase,
+  AppUser,
 } from "@/lib/contracts/models";
 import { PageHeader } from "./page-header";
 import { ErrorState } from "./error-state";
 import { Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { OutcomePill } from "./outcome-pill";
+import { ExceptionPanel } from "@/components/runs/exception-panel";
 import { Empty } from "./empty";
 export function RunsView({
   initialOutcomeValue,
@@ -41,9 +44,31 @@ export function RunsView({
     queryFn: () => api<EgressEventSummary[]>("/egress/events"),
     enabled: type === "egress" && user.roles.includes("admin"),
   });
+  const exceptions = useQuery({
+    queryKey: ["exceptions"],
+    queryFn: () => api<ExceptionCase[]>("/exceptions"),
+  });
+  const owners = useQuery({
+    queryKey: ["data-owners"],
+    queryFn: () => api<AppUser[]>("/data-owners"),
+  });
+  const followup = useMutation({
+    mutationFn: ({
+      id,
+      action,
+      body,
+    }: {
+      id: string;
+      action: "assign" | "resolve";
+      body: Record<string, string>;
+    }) => api(`/exceptions/${id}:${action}`, json(body)),
+    onSuccess: () => void exceptions.refetch(),
+  });
   const list = runs.filter(
     (r) =>
-      (outcome === "all" || r.outcome === outcome) &&
+      (outcome === "all" ||
+        r.outcome === outcome ||
+        r.outcomeStatus === outcome) &&
       (mode === "all" || r.mode === mode) &&
       (context === "all" || r.contextId === context),
   );
@@ -52,6 +77,22 @@ export function RunsView({
       <PageHeader
         title="Run history"
         description="Recorded answers, tests, agent runs and KP egress events."
+      />
+      {(followup.error || exceptions.error) && (
+        <ErrorState error={followup.error ?? exceptions.error} />
+      )}
+      <ExceptionPanel
+        cases={exceptions.data ?? []}
+        owners={owners.data ?? []}
+        runs={runs}
+        selected={params.get("exception")}
+        pending={followup.isPending}
+        onAssign={(id, ownerId, reason) =>
+          followup.mutate({ id, action: "assign", body: { ownerId, reason } })
+        }
+        onResolve={(id, runId, reason) =>
+          followup.mutate({ id, action: "resolve", body: { runId, reason } })
+        }
       />
       <div className="mb-4 flex flex-wrap gap-2">
         <Select
@@ -73,6 +114,8 @@ export function RunsView({
               onChange={(e) => update("outcome", e.target.value)}
             >
               <option value="all">All outcomes</option>
+              <option value="answered">Answered (all types)</option>
+              <option value="not_applicable">Not applicable</option>
               <option value="yes">Yes</option>
               <option value="yes_with_conditions">Yes, with conditions</option>
               <option value="no">No</option>
@@ -137,7 +180,10 @@ export function RunsView({
                       <p className="text-xs text-ink-2">{r.mode}</p>
                     </td>
                     <td className="p-3">
-                      <OutcomePill outcome={r.outcome} />
+                      <OutcomePill
+                        outcome={r.outcome}
+                        status={r.outcomeStatus}
+                      />
                     </td>
                     <td className="p-3 text-xs text-ink-2">{r.at}</td>
                   </tr>

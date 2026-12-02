@@ -79,7 +79,11 @@ func bind(m manifest.Manifest, results []gateway.Result, req Request, today stri
 		}
 		parts := strings.SplitN(b.Var, ".", 2)
 		vars[parts[0]][parts[1]] = value
-		facts = append(facts, Fact{b.Fact, value, b.Unit, source, asof.UTC().Format(time.RFC3339), cached})
+		display := value
+		if b.PII {
+			display = "[redacted]"
+		}
+		facts = append(facts, Fact{b.Fact, display, b.Unit, source, asof.UTC().Format(time.RFC3339), cached})
 	}
 	return vars, missing, facts
 }

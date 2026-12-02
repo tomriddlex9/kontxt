@@ -22,6 +22,7 @@ import (
 	"contextstudio/orchestrator/internal/identity"
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/observability"
+	"contextstudio/orchestrator/internal/principals"
 	"contextstudio/orchestrator/internal/rules"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
@@ -134,6 +135,18 @@ func run(log *slog.Logger) error {
 	if err = httpapi.RestoreRetirements(eng, retirements); err != nil {
 		return err
 	}
+	principalStore, err := delivery.Open(env("PRINCIPAL_STORE_DIR", filepath.Join(spoolDir, "principals")), spoolKey, 64*1024*1024)
+	if err != nil {
+		return err
+	}
+	defer principalStore.Close()
+	registry, err := principals.Open(principalStore)
+	if err != nil {
+		return err
+	}
+	syncCtx, stopSync := context.WithCancel(context.Background())
+	defer stopSync()
+	httpapi.StartPrincipalSync(syncCtx, registry, os.Getenv("STUDIO_API_URL"), token, log)
 	var recorder *httpapi.Recorder
 	if url := os.Getenv("STUDIO_API_URL"); url != "" {
 		key, err := base64.StdEncoding.DecodeString(os.Getenv("RUN_SPOOL_KEY"))
@@ -154,7 +167,7 @@ func run(log *slog.Logger) error {
 	} else {
 		log.Warn("run_persistence_unconfigured", "message", "Set STUDIO_API_URL to retain run history")
 	}
-	srv := &http.Server{Addr: env("ADDR", ":8080"), Handler: h2c.NewHandler((&httpapi.Server{E: eng, Log: log, AccessKey: access, InternalToken: token, Recorder: recorder, Retirements: retirements, Manifests: storedManifests, StudioURL: os.Getenv("STUDIO_API_URL")}).Routes(), &http2.Server{MaxConcurrentStreams: 100}), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := &http.Server{Addr: env("ADDR", ":8080"), Handler: h2c.NewHandler((&httpapi.Server{E: eng, Log: log, AccessKey: access, InternalToken: token, Recorder: recorder, Retirements: retirements, Manifests: storedManifests, Principals: registry, StudioURL: os.Getenv("STUDIO_API_URL")}).Routes(), &http2.Server{MaxConcurrentStreams: 100}), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	errs := make(chan error, 1)
 	go func() {
 		log.Info("runtime_listening", "addr", srv.Addr, "connector_mode", "local_fixtures")

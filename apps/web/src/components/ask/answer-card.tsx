@@ -30,7 +30,8 @@ export function AnswerCard({
   const [error, setError] = useState<unknown>();
   const value = pkg.outcome.value;
   const outcome: OutcomeValue | undefined =
-    pkg.outcome.status === "cant_decide" || value === null
+    pkg.outcome.status === "cant_decide" ||
+    (value === null && pkg.outcome.status !== "not_applicable")
       ? "cant_decide"
       : pkg.outcome.type === "eligibility" &&
           typeof value === "string" &&
@@ -58,16 +59,32 @@ export function AnswerCard({
         </p>
         <h2 className="mt-3 text-xl font-semibold">
           {pkg.wording ??
-            (outcome
-              ? labels[outcome]
-              : Array.isArray(value)
-                ? value.join(", ")
-                : String(value))}
+            (pkg.outcome.status === "not_applicable"
+              ? "Not applicable"
+              : outcome
+                ? labels[outcome]
+                : Array.isArray(value)
+                  ? value.join(", ")
+                  : String(value))}
         </h2>
+        {pkg.outcome.type === "value" &&
+          value !== null &&
+          pkg.outcome.status !== "cant_decide" &&
+          pkg.outcome.status !== "not_applicable" &&
+          pkg.outcome.unit && (
+            <p className="mt-1 text-sm text-ink-2">{pkg.outcome.unit}</p>
+          )}
         {outcome && (
           <div className="mt-2">
             <OutcomePill outcome={outcome} />
           </div>
+        )}
+        {pkg.outcome.type === "checklist" && Array.isArray(value) && (
+          <ul className="mt-4 list-disc space-y-2 pl-5 text-sm">
+            {value.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
         )}
         {pkg.conditions.length > 0 && (
           <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm">
@@ -152,7 +169,25 @@ export function AnswerCard({
         <ul className="mt-4 divide-y divide-line">
           {pkg.rules.map((r) => (
             <li key={`${r.kp}:${r.id}`} className="py-3 text-sm">
-              <p>{r.text}</p>
+              <p>
+                {r.kind === "exception" && (
+                  <span className="mr-2 font-medium">Exception</span>
+                )}
+                {r.text}
+              </p>
+              {r.effect && (
+                <p className="mt-1 text-xs text-ink-2">
+                  Effect:{" "}
+                  {r.effect === "allow"
+                    ? "Allows the request"
+                    : "Denies the request"}
+                </p>
+              )}
+              {!!r.overridden_by?.length && (
+                <p className="mt-1 text-xs text-ink-2">
+                  An applied exception overrides this rule.
+                </p>
+              )}
               <p className="mt-1 text-xs text-ink-2">
                 {r.status.replaceAll("_", " ")} · {r.kp} · page {r.page}
               </p>
@@ -185,7 +220,8 @@ export function AnswerCard({
                   <tr key={f.term} className="border-t border-line">
                     <td className="p-2">{f.term}</td>
                     <td className="p-2">
-                      {String(f.value ?? "Missing")} {f.unit}
+                      {String(f.value ?? "Missing")}{" "}
+                      {f.value != null ? f.unit : ""}
                     </td>
                     <td className="p-2">
                       {f.source} · {formatDate(f.as_of)}{" "}

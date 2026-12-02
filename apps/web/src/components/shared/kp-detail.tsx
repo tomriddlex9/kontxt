@@ -108,15 +108,15 @@ export function KpDetail({ kp }: { kp: Kp }) {
                 )}
                 {kp.rules.map((r) => (
                   <li key={r.id} className="px-4 py-4 text-[13px]">
-                    <p className="mb-1 text-xs text-ink-3">Rule {r.n}</p>
+                    <p className="mb-1 text-xs text-ink-2">Rule {r.n}</p>
                     <p>
-                      <span className="mr-2 text-[11px] font-semibold text-ink-3">
+                      <span className="mr-2 text-[11px] font-semibold text-ink-2">
                         IF
                       </span>
                       {r.when}
                     </p>
                     <p className="mt-1">
-                      <span className="mr-2 text-[11px] font-semibold text-ink-3">
+                      <span className="mr-2 text-[11px] font-semibold text-ink-2">
                         THEN
                       </span>
                       {r.then}
@@ -219,13 +219,13 @@ export function KpDetail({ kp }: { kp: Kp }) {
                   <p className="text-[13px] font-medium">
                     v{v.version}{" "}
                     {v.sample && (
-                      <span className="ml-1 text-xs font-normal text-ink-3">
+                      <span className="ml-1 text-xs font-normal text-ink-2">
                         Sample
                       </span>
                     )}
                   </p>
                   <p className="text-xs text-ink-2">{v.note}</p>
-                  <p className="tabular text-xs text-ink-3">
+                  <p className="tabular text-xs text-ink-2">
                     {v.by}, {formatDate(v.at)}
                   </p>
                 </li>
@@ -252,7 +252,7 @@ export function KpDetail({ kp }: { kp: Kp }) {
                       {d.name}
                     </Link>
                     <span
-                      className={`shrink-0 text-xs ${pin.version !== kp.version ? "text-warn" : "text-ink-3"}`}
+                      className={`shrink-0 text-xs ${pin.version !== kp.version ? "text-ink-2" : "text-ink-2"}`}
                     >
                       v{pin.version}
                     </span>

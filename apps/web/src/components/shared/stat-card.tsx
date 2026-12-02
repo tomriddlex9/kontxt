@@ -35,10 +35,10 @@ export function StatCard({
             className={cn(
               "[&_svg]:size-4",
               tone === "warn"
-                ? "text-warn"
+                ? "text-ink-2"
                 : tone === "bad"
                   ? "text-bad"
-                  : "text-ink-3",
+                  : "text-ink-2",
             )}
             aria-hidden
           >
@@ -48,7 +48,7 @@ export function StatCard({
         <div className="tabular text-2xl font-semibold text-ink">{value}</div>
       </Link>
       {items && items.length > 0 && (
-        <div className="invisible absolute left-0 top-[calc(100%+6px)] z-30 w-72 rounded-lg border border-line bg-raised p-1 opacity-0 shadow-[var(--shadow-pop)] transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+        <div className="invisible absolute hidden md:block left-0 top-[calc(100%+6px)] z-30 w-72 rounded-lg border border-line bg-raised p-1 opacity-0 shadow-[var(--shadow-pop)] transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
           {items.slice(0, 5).map((it) => (
             <Link
               key={it.href + it.label}
@@ -56,7 +56,7 @@ export function StatCard({
               className="block rounded-md px-2.5 py-1.5 hover:bg-sunken"
             >
               <div className="truncate text-[13px] text-ink">{it.label}</div>
-              {it.sub && <div className="text-xs text-ink-3">{it.sub}</div>}
+              {it.sub && <div className="text-xs text-ink-2">{it.sub}</div>}
             </Link>
           ))}
           <Link

@@ -1,8 +1,13 @@
 "use client";
+import type { ComponentProps } from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { cn } from "@/lib/utils";
 
-export const Tabs = TabsPrimitive.Root;
+export function Tabs(props: ComponentProps<typeof TabsPrimitive.Root>) {
+  return (
+    <TabsPrimitive.Root {...props} className={cn("min-w-0", props.className)} />
+  );
+}
 
 export function TabsList({
   className,
@@ -14,7 +19,7 @@ export function TabsList({
   return (
     <TabsPrimitive.List
       className={cn(
-        "flex items-center gap-5 overflow-x-auto border-b border-line",
+        "flex min-w-0 max-w-full items-center gap-5 overflow-x-auto border-b border-line",
         className,
       )}
     >
@@ -35,7 +40,7 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       value={value}
-      className="relative -mb-px flex h-10 items-center gap-1.5 border-b-2 border-transparent text-[13px] font-medium text-ink-2 transition-colors hover:text-ink data-[state=active]:border-ink data-[state=active]:text-ink"
+      className="relative -mb-px flex h-10 shrink-0 whitespace-nowrap items-center gap-1.5 border-b-2 border-transparent text-[13px] font-medium text-ink-2 transition-colors hover:text-ink data-[state=active]:border-ink data-[state=active]:text-ink"
     >
       {children}
       {count !== undefined && (

@@ -11,11 +11,15 @@ export default function ChangePasswordPage() {
     <main className="mx-auto max-w-md p-6">
       <h1 className="mb-6 text-2xl font-semibold">Change your password</h1>
       <form
+        method="post"
         className="space-y-4"
         onSubmit={async (e) => {
           e.preventDefault();
           setPending(true);
           const form = new FormData(e.currentTarget);
+          e.currentTarget
+            .querySelectorAll<HTMLInputElement>('input[type="password"]')
+            .forEach((field) => (field.value = ""));
           try {
             await api(
               "/auth/change-password",

@@ -3,7 +3,13 @@ import seed from "../fixtures/demo.json";
 export const resourceHandlers = [
   http.get("/api/bootstrap", () =>
     HttpResponse.json({
-      ...seed,
+      contexts: seed.contexts,
+      kps: seed.kps,
+      dataProducts: seed.dataProducts,
+      glossary: seed.glossary,
+      employees: seed.employees,
+      inbox: seed.inbox,
+      runs: seed.runs,
       user: {
         id: "user_test",
         name: "Test owner",

@@ -1,5 +1,5 @@
 node_modules
-.next
+.next*
 out
 next-env.d.ts
 src/lib/contracts
@@ -8,3 +8,4 @@ storybook-static
 playwright-report
 test-results
 AGENTS.md
+public/mockServiceWorker.js

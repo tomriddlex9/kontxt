@@ -122,7 +122,7 @@ export function ContextCatalog({ state }: { state: string }) {
               id="suggested"
               className="flex items-center gap-2 text-[15px] font-semibold text-ink"
             >
-              <Sparkles className="size-4 text-brand-strong" aria-hidden />
+              <Sparkles className="size-4 text-brand-ink" aria-hidden />
               Suggested by agents
             </h2>
             <Link
@@ -132,7 +132,7 @@ export function ContextCatalog({ state }: { state: string }) {
               See all {suggested.length}
             </Link>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {suggested.map((d) => (
               <div
                 key={d.id}
@@ -141,7 +141,7 @@ export function ContextCatalog({ state }: { state: string }) {
                 <div className="min-w-0">
                   <div className="mb-1 flex items-center gap-2">
                     <DomainTag>{d.domain}</DomainTag>
-                    <span className="text-xs text-ink-3">
+                    <span className="text-xs text-ink-2">
                       {d.suggestedFrom === "handoff"
                         ? "From a Helio handoff"
                         : "From a new KP version"}
@@ -165,7 +165,7 @@ export function ContextCatalog({ state }: { state: string }) {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-[240px] flex-1">
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3"
+              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-2"
               aria-hidden
             />
             <label htmlFor="dsearch" className="sr-only">
@@ -176,7 +176,7 @@ export function ContextCatalog({ state }: { state: string }) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search by name or question"
-              className="h-8 w-full rounded-md border border-line bg-raised pl-8 pr-3 text-[13px] placeholder:text-ink-3 hover:border-line-strong focus-visible:border-ink focus-visible:outline-none"
+              className="h-8 w-full rounded-md border border-line bg-raised pl-8 pr-3 text-[13px] placeholder:text-ink-2 hover:border-line-strong focus-visible:border-ink focus-visible:outline-none"
             />
           </div>
           <Select
@@ -209,12 +209,12 @@ export function ContextCatalog({ state }: { state: string }) {
             body="Clear the search or pick another state. New KPs from the egress create suggestions automatically."
           />
         ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {list.map((d) => (
               <Link
                 key={d.id}
                 href={`/contexts/${d.id}`}
-                className="flex flex-col rounded-lg border border-line bg-raised p-4 transition-colors hover:border-line-strong"
+                className="flex min-w-0 flex-col rounded-lg border border-line bg-raised p-4 transition-colors hover:border-line-strong"
               >
                 <div className="flex items-center justify-between">
                   <DomainTag>{d.domain}</DomainTag>
@@ -227,13 +227,13 @@ export function ContextCatalog({ state }: { state: string }) {
                   {d.question}
                 </p>
                 {d.needsAttention && (
-                  <p className="mt-2 flex items-start gap-1.5 text-xs text-warn">
+                  <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-2">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                     {d.needsAttention}
                   </p>
                 )}
                 <div className="mt-auto flex items-end justify-between gap-3 pt-4">
-                  <div className="text-xs text-ink-3">
+                  <div className="min-w-0 flex-1 text-xs text-ink-2">
                     <div>{d.owner}</div>
                     <div>
                       Uses {d.pins.length}{" "}

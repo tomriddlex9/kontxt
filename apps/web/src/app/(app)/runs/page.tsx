@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
-import { RunsRoute } from "@/components/shared/with-param";
-
-export const metadata: Metadata = { title: "Run history" };
-
-export default function Page() {
+import { RunsView } from "@/components/shared/runs-view";
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const params = await searchParams;
   return (
     <Suspense>
-      <RunsRoute />
+      <RunsView initialOutcomeValue={params.outcome ?? "all"} />
     </Suspense>
   );
 }

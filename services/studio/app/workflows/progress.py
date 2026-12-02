@@ -1,0 +1,47 @@
+"""Durable SSE progress backed by event IDs, with authorization on every poll."""
+import asyncio
+import json
+
+from sqlalchemy import select, text
+
+from app.auth import can_manage
+from app.db import AgentEvent, ContextRecord, User
+
+
+def page(factory, run_id, cursor, user_id):
+    with factory() as db:
+        user = db.get(User, user_id)
+        if not user or not user.active:
+            return [], True
+        db.info["identity"] = {"app.user_id": user.id, "app.domains": ",".join(user.domains),
+                               "app.is_admin": str("admin" in user.roles).lower()}
+        if db.bind.dialect.name == "postgresql":
+            for key,value in db.info["identity"].items():
+                db.execute(text("SELECT set_config(:key,:value,true)"), {"key":key,"value":value})
+        first = db.scalar(select(AgentEvent).where(AgentEvent.run_id == run_id).order_by(AgentEvent.id).limit(1))
+        if not first:
+            return [], True
+        context = db.get(ContextRecord, first.context_id)
+        if not context or not can_manage(user, context.domain):
+            return [], True
+        events = list(db.scalars(select(AgentEvent).where(AgentEvent.run_id == run_id, AgentEvent.id > cursor)
+                                  .order_by(AgentEvent.id).limit(100)))
+        payloads = [(event.id,event.kind,event.document) for event in events]
+        terminal = db.scalar(select(AgentEvent.id).where(AgentEvent.run_id == run_id,
+                              AgentEvent.kind.in_(["done","failed"])).limit(1))
+        return payloads, bool(terminal) and (not payloads or payloads[-1][1] in {"done","failed"})
+
+
+async def events(factory, request, run_id, cursor, user_id):
+    idle = 0
+    while not await request.is_disconnected():
+        payloads, finished = await asyncio.to_thread(page, factory, run_id, cursor, user_id)
+        for event_id,kind,payload in payloads:
+            cursor = event_id
+            yield f"id: {event_id}\nevent: {kind}\ndata: {json.dumps(payload)}\n\n"
+        if finished:
+            return
+        idle = 0 if payloads else idle+1
+        if idle and idle % 20 == 0:
+            yield ": heartbeat\n\n"
+        await asyncio.sleep(.25)

@@ -1,16 +1,34 @@
+import { PreviewTokenSchema } from "@/lib/contracts/schemas";
+import { withRequestTrace, activeTraceId } from "@/lib/server/tracing";
+import { upstreamFetch } from "@/lib/server/upstream-fetch";
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/server/logger";
 import { cookies } from "next/headers";
 import { studioUrl } from "@/lib/server/studio";
 export const runtime = "nodejs";
 const mutating = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-async function proxy(
+async function proxyRequest(
   req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   const started = Date.now();
-  const traceId = crypto.randomUUID();
-  const path = (await params).path.join("/");
+  const traceId = activeTraceId() ?? crypto.randomUUID();
+  const segments = (await params).path;
+  if (
+    !segments.length ||
+    segments.some(
+      (segment) =>
+        !segment ||
+        /[\\/\s?#%\u0000-\u001f\u007f]/.test(segment) ||
+        segment === "." ||
+        segment === "..",
+    )
+  )
+    return NextResponse.json(
+      { code: "invalid_path", message: "This API path is invalid." },
+      { status: 400 },
+    );
+  const path = segments.join("/");
   if (
     mutating.has(req.method) &&
     req.headers.get("origin") !== req.nextUrl.origin
@@ -20,6 +38,19 @@ async function proxy(
         code: "invalid_origin",
         message:
           "Request origin did not match. Refresh the page and try again.",
+      },
+      { status: 403 },
+    );
+  if (
+    path === "auth/preview" ||
+    path.startsWith("internal/") ||
+    path === "oauth" ||
+    path.startsWith("oauth/")
+  )
+    return NextResponse.json(
+      {
+        code: "server_only",
+        message: "This operation is available only to the application server.",
       },
       { status: 403 },
     );
@@ -33,15 +64,27 @@ async function proxy(
   const cursor = req.headers.get("last-event-id");
   if (cursor) headers.set("last-event-id", cursor);
   try {
+    const runtimeCatalog = path === "runtime/contexts";
+    if (runtimeCatalog && req.method !== "GET")
+      return NextResponse.json(
+        {
+          code: "method_not_allowed",
+          message: "Read the runtime catalog with GET.",
+        },
+        { status: 405 },
+      );
     const isRuntime =
-      path === "ask" || /^contexts\/[^/]+:(run|resolve)$/.test(path);
+      runtimeCatalog ||
+      path === "ask" ||
+      /^contexts\/[^/]+:(run|resolve)$/.test(path);
+    let requestBody = mutating.has(req.method) ? await req.text() : undefined;
     if (isRuntime) {
       if (!token)
         return NextResponse.json(
           { code: "unauthenticated", message: "Sign in to ask a question." },
           { status: 401 },
         );
-      const auth = await fetch(`${studioUrl()}/v1/auth/me`, {
+      const auth = await upstreamFetch(`${studioUrl()}/v1/auth/me`, {
         headers,
         cache: "no-store",
         signal: AbortSignal.timeout(5000),
@@ -55,16 +98,80 @@ async function proxy(
           { status: 401 },
         );
       const identity = await auth.json();
-      headers.set("authorization", `Bearer ${identity.access_token}`);
+      if (typeof identity.access_token !== "string")
+        return NextResponse.json(
+          {
+            code: "password_change_required",
+            message: "Change your password before asking a question.",
+          },
+          { status: 403 },
+        );
+      let credential = PreviewTokenSchema.parse({
+        access_token: identity.access_token,
+      }).access_token;
+      if (!runtimeCatalog) {
+        let payload: Record<string, unknown>;
+        try {
+          const value = JSON.parse(requestBody ?? "{}");
+          if (!value || typeof value !== "object" || Array.isArray(value))
+            throw new Error();
+          payload = value;
+        } catch {
+          return NextResponse.json(
+            {
+              code: "invalid_request",
+              message: "Send a question or structured inputs as JSON.",
+            },
+            { status: 400 },
+          );
+        }
+        if ("preview_as" in payload) {
+          const employeeId = payload.preview_as;
+          delete payload.preview_as;
+          if (typeof employeeId !== "string" || !employeeId)
+            return NextResponse.json(
+              {
+                code: "invalid_preview",
+                message: "Choose a person before previewing.",
+              },
+              { status: 400 },
+            );
+          if (payload.mode && payload.mode !== "live")
+            return NextResponse.json(
+              {
+                code: "preview_live_only",
+                message: "Stop previewing before running working-copy tests.",
+              },
+              { status: 403 },
+            );
+          const grant = await upstreamFetch(`${studioUrl()}/v1/auth/preview`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ employeeId }),
+            cache: "no-store",
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!grant.ok)
+            return NextResponse.json(await grant.json(), {
+              status: grant.status,
+            });
+          credential = PreviewTokenSchema.parse(
+            await grant.json(),
+          ).access_token;
+          payload.mode = "live";
+        }
+        requestBody = JSON.stringify(payload);
+      }
+      headers.set("authorization", `Bearer ${credential}`);
     }
     const base = isRuntime
       ? process.env.ORCHESTRATOR_URL || "http://localhost:18080"
       : studioUrl();
-    const url = `${base}/v1/${path}${req.nextUrl.search}`;
-    const response = await fetch(url, {
+    const url = `${base}/v1/${runtimeCatalog ? "contexts" : path}${runtimeCatalog ? "" : req.nextUrl.search}`;
+    const response = await upstreamFetch(url, {
       method: req.method,
       headers,
-      body: mutating.has(req.method) ? await req.text() : undefined,
+      body: requestBody,
       cache: "no-store",
       signal: AbortSignal.timeout(path.endsWith("/events") ? 120000 : 30000),
     });
@@ -91,7 +198,10 @@ async function proxy(
       message: "The service returned an unreadable response. Please retry.",
       traceId,
     }));
-    if (path === "auth/me") delete data.access_token;
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      delete data.access_token;
+      if (path !== "auth/login") delete data.session_token;
+    }
     const result = NextResponse.json(data, { status: response.status });
     if (path === "auth/login" && response.ok) {
       result.cookies.set("cs_session", data.session_token, {
@@ -129,6 +239,12 @@ async function proxy(
       { status: 503 },
     );
   }
+}
+async function proxy(
+  req: NextRequest,
+  ctx: { params: Promise<{ path: string[] }> },
+) {
+  return withRequestTrace(req, () => proxyRequest(req, ctx));
 }
 export {
   proxy as GET,

@@ -9,16 +9,20 @@ allow if {
  input.mode in {"live", "test"}
  some domain in input.context_domains
  domain in input.principal.domains
- some role in input.context_callers
- role in input.principal.roles
+ caller_allowed
  subject_allowed
  mode_allowed
  not synthetic_live
  fields_allowed
 }
 
-subject_allowed if input.employee_id == input.principal.employee_id
+machine if input.principal.caller_kind in {"app", "agent"}
+caller_allowed if { not machine; some role in input.context_callers; role in input.principal.roles }
+caller_allowed if { machine; input.principal.sub in input.context_callers; input.context_id in input.principal.allowed_contexts; count(input.principal.roles)==0 }
+subject_allowed if { not machine; input.employee_id == input.principal.employee_id }
+subject_allowed if { machine; input.employee_id in input.principal.employee_ids }
 subject_allowed if {
+ not machine
  some role in input.principal.roles
  role in {"admin", "domain_admin", "context_owner", "reviewer"}
 }
@@ -26,6 +30,7 @@ subject_allowed if {
 mode_allowed if input.mode == "live"
 mode_allowed if {
  input.mode == "test"
+ not machine
  some role in input.principal.roles
  role in {"admin", "domain_admin", "context_owner", "reviewer"}
 }

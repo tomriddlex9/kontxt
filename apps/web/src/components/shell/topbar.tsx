@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HelpCircle } from "lucide-react";
+import { KpSyncBadge } from "./kp-sync-badge";
+import { HelpDialog } from "./help-dialog";
 import { Switch } from "@/components/ui/switch";
 import { useUi } from "@/lib/store";
 import { useWorkspace } from "@/lib/hooks/use-workspace";
@@ -17,6 +18,7 @@ const LABELS: Record<string, string> = {
   runs: "Run history",
   settings: "Configuration",
   admin: "Admin",
+  audit: "Access & audit",
   build: "Assembly",
 };
 
@@ -40,7 +42,7 @@ function crumbs(
 }
 
 export function Topbar() {
-  const { contexts, kps } = useWorkspace();
+  const { contexts, kps, employees, user } = useWorkspace();
   const path = usePathname();
   const { engineerView, setEngineerView, previewAs, setPreviewAs } = useUi();
   const c = crumbs(path, contexts, kps);
@@ -54,7 +56,7 @@ export function Topbar() {
               {c.map((x, i) => (
                 <li key={x.href} className="flex min-w-0 items-center gap-1.5">
                   {i > 0 && (
-                    <span className="text-ink-3" aria-hidden>
+                    <span className="text-ink-2" aria-hidden>
                       /
                     </span>
                   )}
@@ -78,10 +80,13 @@ export function Topbar() {
             </ol>
           </nav>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <CommandMenu />
-          <span className="rounded-full border border-line bg-raised px-2 py-1 text-xs text-ink-2">
-            Local fixture data
+          <KpSyncBadge enabled={user.roles.includes("admin")} />
+          <span className="max-w-[90px] rounded-full border border-line bg-raised px-2 py-1 text-center text-xs text-ink-2 sm:max-w-none">
+            {process.env.NEXT_PUBLIC_MOCKS === "on"
+              ? "Mock fixture mode"
+              : "Local synthetic data"}
           </span>
           <label className="flex items-center gap-2 text-[13px] text-ink-2">
             <Switch
@@ -91,13 +96,7 @@ export function Topbar() {
             />
             <span className="hidden sm:inline">Engineer view</span>
           </label>
-          <Link
-            href="/admin?tab=faq"
-            className="text-ink-3 hover:text-ink"
-            aria-label="Help"
-          >
-            <HelpCircle className="size-4" />
-          </Link>
+          <HelpDialog />
         </div>
       </div>
       {previewAs && (
@@ -105,7 +104,12 @@ export function Topbar() {
           role="status"
           className="flex items-center justify-between bg-warn-wash px-4 py-2 text-sm"
         >
-          <span>Previewing as {previewAs}. Server permissions apply.</span>
+          <span>
+            Previewing as{" "}
+            {employees.find((person) => person.id === previewAs)?.name ??
+              "the selected person"}
+            . Server permissions apply.
+          </span>
           <button className="underline" onClick={() => setPreviewAs(null)}>
             Stop previewing
           </button>

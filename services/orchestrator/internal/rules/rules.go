@@ -10,6 +10,7 @@ type Vars map[string]map[string]any
 type Program interface {
 	Eval(v Vars) (bool, error)
 	EvalValue(v Vars) (any, error)
+	Accesses() []string
 }
 
 // Compiler turns an expression into a Program. Compile errors are caught at
