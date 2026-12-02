@@ -17,18 +17,22 @@ import (
 
 	contracts "contextstudio/contracts"
 	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/policy"
 )
 
 type Rule struct {
-	ID        string `json:"id"`
-	KP        string `json:"kp"`
-	KPVersion string `json:"kp_version"`
-	Text      string `json:"text"`
-	CEL       string `json:"cel"`
-	Page      int    `json:"page"`
-	Kind      string `json:"kind"`
-	OnFail    string `json:"on_fail,omitempty"`
-	Explain   string `json:"explain,omitempty"`
+	Effect       string   `json:"effect,omitempty"`
+	Overrides    []string `json:"overrides,omitempty"`
+	SourceRuleID string   `json:"source_rule_id,omitempty"`
+	ID           string   `json:"id"`
+	KP           string   `json:"kp"`
+	KPVersion    string   `json:"kp_version"`
+	Text         string   `json:"text"`
+	CEL          string   `json:"cel"`
+	Page         int      `json:"page"`
+	Kind         string   `json:"kind"`
+	OnFail       string   `json:"on_fail,omitempty"`
+	Explain      string   `json:"explain,omitempty"`
 }
 type Binding struct {
 	TermID string `json:"term_id,omitempty"`
@@ -49,12 +53,14 @@ type Intent struct {
 	OutcomeType string         `json:"outcome_type"`
 	InputSchema map[string]any `json:"input_schema"`
 	OutputExpr  string         `json:"output_expr,omitempty"`
+	OutputUnit  string         `json:"output_unit,omitempty"`
 }
 type Governance struct {
-	Callers       []string `json:"callers"`
-	Domains       []string `json:"domains"`
-	EffectiveFrom string   `json:"effective_from"`
-	ReviewBy      string   `json:"review_by"`
+	Access        []policy.Grant `json:"access,omitempty"`
+	Callers       []string       `json:"callers"`
+	Domains       []string       `json:"domains"`
+	EffectiveFrom string         `json:"effective_from"`
+	ReviewBy      string         `json:"review_by"`
 }
 type Execution struct {
 	Order []string `json:"order"`
@@ -68,7 +74,15 @@ type Chain struct {
 	ContextID string `json:"context_id"`
 	Version   string `json:"version"`
 }
+type KnowledgePin struct {
+	KP          string `json:"kp_id"`
+	Version     string `json:"kp_version"`
+	PayloadHash string `json:"payload_hash"`
+}
 type Manifest struct {
+	wire          map[string]json.RawMessage
+	snapshot      []byte
+	KnowledgePins []KnowledgePin `json:"knowledge_pins,omitempty"`
 	ContextID     string         `json:"context_id"`
 	Name          string         `json:"name"`
 	Version       string         `json:"version"`
@@ -102,19 +116,30 @@ func (m *Manifest) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*m = Manifest(a)
-	return nil
+	if err := json.Unmarshal(b, &m.wire); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	m.snapshot, err = canonicalBodyBytes(raw)
+	return err
 }
 
-// Body canonicalizes the unsigned payload; manifests use integer JSON numbers.
+// Body hashes the canonical unsigned wire body, retaining explicit optional values.
 func (m Manifest) Body() ([]byte, error) {
-	var body map[string]any
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return nil, err
 	}
+	return canonicalBodyBytes(raw)
+}
+func canonicalBodyBytes(raw []byte) ([]byte, error) {
+	var body map[string]any
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
-	if err = dec.Decode(&body); err != nil {
+	if err := dec.Decode(&body); err != nil {
 		return nil, err
 	}
 	delete(body, "manifest_hash")
@@ -128,7 +153,7 @@ func (m Manifest) Body() ([]byte, error) {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
 
-var idPattern = regexp.MustCompile(`^ctx_[a-z0-9_]+$`)
+var idPattern = regexp.MustCompile(`^ctx_[a-z0-9_]{1,80}$`)
 var semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-test\.[0-9a-f]{12})?$`)
 var pathPattern = regexp.MustCompile(`^(employee|leave|request|remote|device)\.[a-z][a-z0-9_]*$`)
 
@@ -154,6 +179,11 @@ func (m Manifest) Verify(key ed25519.PublicKey) error {
 	default:
 		return errors.New("unsupported outcome type")
 	}
+	if m.Intent.OutputUnit != "" {
+		if m.Intent.OutcomeType != "value" || !regexp.MustCompile(`^[\p{L}\p{N}\p{Sc}%°][\p{L}\p{N}\p{Sc}%°/ ._^\-]{0,31}$`).MatchString(m.Intent.OutputUnit) || strings.TrimSpace(m.Intent.OutputUnit) != m.Intent.OutputUnit {
+			return errors.New("output_unit must be an explicit short value-unit label")
+		}
+	}
 	if len(m.Rules) == 0 || len(m.Governance.Callers) == 0 || len(m.Governance.Domains) == 0 {
 		return errors.New("manifest requires rules, allowed callers and domains")
 	}
@@ -174,6 +204,9 @@ func (m Manifest) Verify(key ed25519.PublicKey) error {
 		}
 	}
 	for _, chain := range m.Chains {
+		if m.Status == "live" && strings.Contains(chain.Version, "-test.") {
+			return errors.New("live manifests cannot chain test-only snapshots")
+		}
 		if !idPattern.MatchString(chain.ContextID) || !semverPattern.MatchString(chain.Version) || chain.When == "" {
 			return errors.New("chain requires condition and exact Context/version")
 		}
@@ -183,18 +216,67 @@ func (m Manifest) Verify(key ed25519.PublicKey) error {
 			return errors.New("conditions require text and source policy")
 		}
 	}
+	for _, grant := range m.Governance.Access {
+		if !contains(m.Sources, grant.DataProduct) || (grant.Mode != "live" && grant.Mode != "test") || len(grant.Fields) == 0 {
+			return errors.New("invalid data access grant")
+		}
+		for _, field := range grant.Fields {
+			if !regexp.MustCompile(`^[a-z][a-z0-9_]*$`).MatchString(field) {
+				return errors.New("invalid granted field")
+			}
+		}
+	}
+	pins := map[string]bool{}
+	for _, pin := range m.KnowledgePins {
+		key := pin.KP + "@" + pin.Version
+		if pins[key] || pin.KP == "" || pin.Version == "" || !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(pin.PayloadHash) {
+			return errors.New("invalid pinned KP payload hash")
+		}
+		pins[key] = true
+	}
 	seen := map[string]bool{}
 	for _, r := range m.Rules {
+		if len(m.KnowledgePins) > 0 && !pins[r.KP+"@"+r.KPVersion] {
+			return errors.New("rule is missing its pinned KP payload hash")
+		}
 		if r.ID == "" || seen[r.ID] || r.CEL == "" || r.KP == "" || r.KPVersion == "" || r.Text == "" || r.Page < 1 {
 			return errors.New("invalid, duplicate or uncited rule")
 		}
-		if r.Kind != "rule" && r.Kind != "precondition" {
+		switch r.Kind {
+		case "rule", "precondition":
+			if r.Effect != "" || len(r.Overrides) > 0 {
+				return errors.New("only explicit exceptions may carry effect/overrides")
+			}
+		case "exception":
+			if r.Effect != "allow" && r.Effect != "deny" {
+				return errors.New("exception requires explicit allow or deny effect")
+			}
+			if r.OnFail != "" {
+				return errors.New("exception predicate cannot also declare on_fail")
+			}
+			if r.Effect == "allow" && len(r.Overrides) == 0 {
+				return errors.New("allow exception requires explicit overridden rule IDs")
+			}
+		default:
 			return errors.New("unsupported rule kind")
 		}
 		if r.OnFail != "" && r.OnFail != "no" && r.OnFail != "cant_decide" {
 			return errors.New("invalid rule failure outcome")
 		}
 		seen[r.ID] = true
+	}
+	kinds := map[string]string{}
+	for _, r := range m.Rules {
+		kinds[r.ID] = r.Kind
+	}
+	for _, r := range m.Rules {
+		targets := map[string]bool{}
+		for _, id := range r.Overrides {
+			if kinds[id] == "" || kinds[id] == "exception" || targets[id] {
+				return errors.New("exception override must name each normal rule once")
+			}
+			targets[id] = true
+		}
 	}
 	if len(m.Execution.Order) != len(seen) {
 		return errors.New("execution order must contain every rule exactly once")

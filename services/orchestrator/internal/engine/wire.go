@@ -20,5 +20,5 @@ func (r Result) MarshalJSON() ([]byte, error) {
 	if err = decoder.Decode(&dto); err != nil {
 		return nil, err
 	}
-	return json.Marshal(dto)
+	return raw, nil
 }

@@ -2,14 +2,20 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
+	"contextstudio/orchestrator/internal/delivery"
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/gateway"
 	"contextstudio/orchestrator/internal/httpapi"
@@ -17,6 +23,8 @@ import (
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/observability"
 	"contextstudio/orchestrator/internal/rules"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
 )
 
 func env(k, def string) string {
@@ -54,7 +62,26 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	sources, err := gateway.LoadDir(env("DATA_DIR", "testdata"))
+	liveDir := env("DATA_DIR", "testdata")
+	testDir := env("TEST_DATA_DIR", "../../.local/test-data")
+	livePath, err := filepath.EvalSymlinks(liveDir)
+	if err != nil {
+		return err
+	}
+	testPath, err := filepath.EvalSymlinks(testDir)
+	if err != nil {
+		return err
+	}
+	livePath, _ = filepath.Abs(livePath)
+	testPath, _ = filepath.Abs(testPath)
+	if livePath == testPath {
+		return fmt.Errorf("DATA_DIR and TEST_DATA_DIR must be separate directories")
+	}
+	sources, err := gateway.LoadDir(liveDir)
+	if err != nil {
+		return err
+	}
+	testSources, err := gateway.LoadDir(testDir)
 	if err != nil {
 		return err
 	}
@@ -62,20 +89,72 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	eng := engine.New(gateway.New(800*time.Millisecond, 30*time.Second, sources...), compiler, pub)
+	gw := gateway.NewWithTestSources(800*time.Millisecond, 30*time.Second, sources, testSources)
+	if raw := os.Getenv("DATA_MAX_STALENESS_SECONDS"); raw != "" {
+		var seconds map[string]float64
+		if err = json.Unmarshal([]byte(raw), &seconds); err != nil {
+			return err
+		}
+		ages := map[string]time.Duration{}
+		for source, value := range seconds {
+			if value < 0 || math.IsNaN(value) || math.IsInf(value, 0) || value > 86400 {
+				return fmt.Errorf("freshness seconds must be between 0 and 86400")
+			}
+			ages[source] = time.Duration(value * float64(time.Second))
+		}
+		if err = gw.SetMaxStaleness(ages); err != nil {
+			return err
+		}
+	}
+	eng := engine.New(gw, compiler, pub)
 	for _, m := range manifests {
 		if err := eng.Load(m); err != nil {
 			return err
 		}
 		log.Info("manifest_ready", "context_id", m.ContextID, "version", m.Version)
 	}
+	spoolDir := env("RUN_SPOOL_DIR", "../../.local/run-spool")
+	spoolKey, keyErr := base64.StdEncoding.DecodeString(os.Getenv("RUN_SPOOL_KEY"))
+	if keyErr != nil || len(spoolKey) != 32 {
+		return fmt.Errorf("RUN_SPOOL_KEY must be a base64 encoded 32-byte key")
+	}
+	storedManifests, err := delivery.Open(env("MANIFEST_STORE_DIR", filepath.Join(spoolDir, "manifests")), spoolKey, 64*1024*1024)
+	if err != nil {
+		return err
+	}
+	defer storedManifests.Close()
+	if err = httpapi.RestoreManifests(eng, storedManifests); err != nil {
+		return err
+	}
+	retirements, err := delivery.Open(env("RUN_STATE_DIR", filepath.Join(spoolDir, "retirements")), spoolKey, 1024*1024)
+	if err != nil {
+		return err
+	}
+	defer retirements.Close()
+	if err = httpapi.RestoreRetirements(eng, retirements); err != nil {
+		return err
+	}
 	var recorder *httpapi.Recorder
 	if url := os.Getenv("STUDIO_API_URL"); url != "" {
-		recorder = httpapi.NewRecorder(url, token, log)
+		key, err := base64.StdEncoding.DecodeString(os.Getenv("RUN_SPOOL_KEY"))
+		if err != nil {
+			return fmt.Errorf("RUN_SPOOL_KEY must be base64 encoded")
+		}
+		max := int64(64 * 1024 * 1024)
+		if value := os.Getenv("RUN_SPOOL_MAX_BYTES"); value != "" {
+			max, err = strconv.ParseInt(value, 10, 64)
+			if err != nil {
+				return err
+			}
+		}
+		recorder, err = httpapi.NewRecorder(url, token, log, env("RUN_SPOOL_DIR", "../../.local/run-spool"), key, max)
+		if err != nil {
+			return err
+		}
 	} else {
 		log.Warn("run_persistence_unconfigured", "message", "Set STUDIO_API_URL to retain run history")
 	}
-	srv := &http.Server{Addr: env("ADDR", ":8080"), Handler: (&httpapi.Server{E: eng, Log: log, AccessKey: access, InternalToken: token, Recorder: recorder}).Routes(), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := &http.Server{Addr: env("ADDR", ":8080"), Handler: h2c.NewHandler((&httpapi.Server{E: eng, Log: log, AccessKey: access, InternalToken: token, Recorder: recorder, Retirements: retirements, Manifests: storedManifests, StudioURL: os.Getenv("STUDIO_API_URL")}).Routes(), &http2.Server{MaxConcurrentStreams: 100}), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	errs := make(chan error, 1)
 	go func() {
 		log.Info("runtime_listening", "addr", srv.Addr, "connector_mode", "local_fixtures")

@@ -498,6 +498,19 @@
           "items": {
             "$ref": "#/$defs/DataTable"
           }
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        },
+        "ownerId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -621,6 +634,19 @@
         },
         "reuse": {
           "type": "integer"
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        },
+        "ownerId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -714,10 +740,16 @@
           "type": "string"
         },
         "outcome": {
-          "$ref": "#/$defs/OutcomeValue"
+          "$ref": "#/$defs/AnswerValue"
         },
         "latencyMs": {
           "type": "number"
+        },
+        "outcomeType": {
+          "$ref": "#/$defs/OutcomeType"
+        },
+        "outcomeStatus": {
+          "$ref": "#/$defs/OutcomeStatus"
         }
       },
       "required": [
@@ -936,31 +968,13 @@
               "$ref": "#/$defs/OutcomeType"
             },
             "value": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/AnswerValue"
             },
             "status": {
-              "type": "string",
-              "enum": [
-                "answered",
-                "not_applicable",
-                "cant_decide"
-              ]
+              "$ref": "#/$defs/OutcomeStatus"
+            },
+            "unit": {
+              "type": "string"
             }
           },
           "required": [
@@ -1008,11 +1022,37 @@
                   "met",
                   "not_met",
                   "missing",
-                  "skipped"
+                  "skipped",
+                  "applied",
+                  "not_applicable"
                 ]
               },
               "page": {
                 "type": "integer"
+              },
+              "source_rule_id": {
+                "type": "string"
+              },
+              "overridden_by": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "precondition",
+                  "rule",
+                  "exception"
+                ]
+              },
+              "effect": {
+                "type": "string",
+                "enum": [
+                  "allow",
+                  "deny"
+                ]
               }
             },
             "required": [
@@ -1135,6 +1175,26 @@
             "live",
             "test"
           ]
+        },
+        "preview": {
+          "type": "object",
+          "properties": {
+            "actor_id": {
+              "type": "string"
+            },
+            "subject_id": {
+              "type": "string"
+            },
+            "employee_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "actor_id",
+            "subject_id",
+            "employee_id"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1376,6 +1436,22 @@
         },
         "explain": {
           "type": "string"
+        },
+        "effect": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_rule_id": {
+          "type": "string"
         }
       },
       "required": [
@@ -1461,6 +1537,9 @@
             },
             "output_expr": {
               "type": "string"
+            },
+            "output_unit": {
+              "type": "string"
             }
           },
           "required": [
@@ -1529,6 +1608,36 @@
             },
             "review_by": {
               "type": "string"
+            },
+            "access": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "data_product": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "test"
+                    ]
+                  },
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "data_product",
+                  "mode",
+                  "fields"
+                ],
+                "additionalProperties": false
+              }
             }
           },
           "required": [
@@ -1594,6 +1703,12 @@
               "version"
             ],
             "additionalProperties": false
+          }
+        },
+        "knowledge_pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KnowledgePinSnapshot"
           }
         }
       },
@@ -1844,12 +1959,18 @@
           "additionalProperties": {}
         },
         "expected": {
-          "$ref": "#/$defs/OutcomeValue"
+          "$ref": "#/$defs/AnswerValue"
         },
         "origin": {
           "type": "string"
         },
         "covers": {
+          "type": "string"
+        },
+        "expectedStatus": {
+          "$ref": "#/$defs/OutcomeStatus"
+        },
+        "expectedUnit": {
           "type": "string"
         }
       },
@@ -1875,7 +1996,7 @@
           "additionalProperties": {}
         },
         "expected": {
-          "$ref": "#/$defs/OutcomeValue"
+          "$ref": "#/$defs/AnswerValue"
         },
         "origin": {
           "type": "string"
@@ -1884,7 +2005,7 @@
           "type": "string"
         },
         "actual": {
-          "$ref": "#/$defs/OutcomeValue"
+          "$ref": "#/$defs/AnswerValue"
         },
         "pass": {
           "type": "boolean"
@@ -1893,6 +2014,18 @@
           "type": "number"
         },
         "headline": {
+          "type": "string"
+        },
+        "expectedStatus": {
+          "$ref": "#/$defs/OutcomeStatus"
+        },
+        "actualStatus": {
+          "$ref": "#/$defs/OutcomeStatus"
+        },
+        "expectedUnit": {
+          "type": "string"
+        },
+        "actualUnit": {
           "type": "string"
         }
       },
@@ -2367,6 +2500,9 @@
         },
         "runsStored": {
           "type": "integer"
+        },
+        "metrics": {
+          "$ref": "#/$defs/HealthMetrics"
         }
       },
       "required": [
@@ -2490,6 +2626,7 @@
         "env": {
           "type": "string",
           "enum": [
+            "test",
             "live"
           ]
         },
@@ -2621,6 +2758,874 @@
         "type",
         "status",
         "at"
+      ],
+      "additionalProperties": false
+    },
+    "AnswerValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "OutcomeStatus": {
+      "type": "string",
+      "enum": [
+        "answered",
+        "not_applicable",
+        "cant_decide"
+      ]
+    },
+    "KnowledgePinSnapshot": {
+      "type": "object",
+      "properties": {
+        "kp_id": {
+          "type": "string"
+        },
+        "kp_version": {
+          "type": "string"
+        },
+        "payload_hash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kp_id",
+        "kp_version",
+        "payload_hash"
+      ],
+      "additionalProperties": false
+    },
+    "ExceptionCase": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "fact": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "ownerId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "assigned",
+            "fixed"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "firstSeen": {
+          "type": "string"
+        },
+        "lastSeen": {
+          "type": "string"
+        },
+        "lastRunId": {
+          "type": "string"
+        },
+        "resolvedRunId": {
+          "type": "string"
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "employeeId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "contextId",
+        "fact",
+        "owner",
+        "ownerId",
+        "status",
+        "count",
+        "firstSeen",
+        "lastSeen",
+        "lastRunId"
+      ],
+      "additionalProperties": false
+    },
+    "DataProductWrite": {
+      "type": "object",
+      "properties": {
+        "product": {
+          "$ref": "#/$defs/DataProduct"
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        },
+        "ownerId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product",
+        "domain",
+        "ownerId"
+      ],
+      "additionalProperties": false
+    },
+    "GlossaryWrite": {
+      "type": "object",
+      "properties": {
+        "term": {
+          "$ref": "#/$defs/GlossaryTerm"
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        }
+      },
+      "required": [
+        "term",
+        "domain"
+      ],
+      "additionalProperties": false
+    },
+    "EgressSnapshot": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "event": {
+                "$ref": "#/$defs/EgressEvent"
+              },
+              "signature": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "event",
+              "signature"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "nextSince": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "EgressReconcileResult": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "applied": {
+          "type": "integer"
+        },
+        "duplicates": {
+          "type": "integer"
+        },
+        "quarantined": {
+          "type": "integer"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "applied",
+        "duplicates",
+        "quarantined"
+      ],
+      "additionalProperties": false
+    },
+    "EgressStatus": {
+      "type": "object",
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "transport": {
+          "const": "signed-http-snapshot"
+        },
+        "lastReconcileAt": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "lastError": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "configured",
+        "transport"
+      ],
+      "additionalProperties": false
+    },
+    "HealthMetrics": {
+      "type": "object",
+      "properties": {
+        "windowStart": {
+          "type": "string"
+        },
+        "windowEnd": {
+          "type": "string"
+        },
+        "sampleLimit": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "liveRuns": {
+          "type": "integer"
+        },
+        "testRuns": {
+          "type": "integer"
+        },
+        "p50Ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p95Ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cantDecideRate": {
+          "type": "number"
+        },
+        "runsByDay": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "day",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "stepLatency": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer"
+              },
+              "label": {
+                "type": "string"
+              },
+              "requirement": {
+                "type": "integer"
+              },
+              "samples": {
+                "type": "integer"
+              },
+              "p50Ms": {
+                "type": "number"
+              },
+              "p95Ms": {
+                "type": "number"
+              },
+              "errorCount": {
+                "type": "integer"
+              },
+              "warningCount": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "n",
+              "label",
+              "requirement",
+              "samples",
+              "p50Ms",
+              "p95Ms",
+              "errorCount",
+              "warningCount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/OutcomeType"
+              },
+              "status": {
+                "$ref": "#/$defs/OutcomeStatus"
+              },
+              "value": {
+                "$ref": "#/$defs/AnswerValue"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "unit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "status",
+              "value",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "missingReasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fact": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "fact",
+              "owner",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "freshness": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "samples": {
+                "type": "integer"
+              },
+              "cachedCount": {
+                "type": "integer"
+              },
+              "oldestAsOf": {
+                "type": "string"
+              },
+              "newestAsOf": {
+                "type": "string"
+              },
+              "maxAgeSeconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "source",
+              "samples",
+              "cachedCount",
+              "oldestAsOf",
+              "newestAsOf",
+              "maxAgeSeconds"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "agents": {
+          "type": "object",
+          "properties": {
+            "runs": {
+              "type": "integer"
+            },
+            "failed": {
+              "type": "integer"
+            },
+            "proposed": {
+              "type": "integer"
+            },
+            "accepted": {
+              "type": "integer"
+            },
+            "rejected": {
+              "type": "integer"
+            },
+            "acceptanceRate": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "runs",
+            "failed",
+            "proposed",
+            "accepted",
+            "rejected",
+            "acceptanceRate"
+          ],
+          "additionalProperties": false
+        },
+        "egress": {
+          "type": "object",
+          "properties": {
+            "applied": {
+              "type": "integer"
+            },
+            "quarantined": {
+              "type": "integer"
+            },
+            "lastReceivedAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "applied",
+            "quarantined",
+            "lastReceivedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "windowStart",
+        "windowEnd",
+        "sampleLimit",
+        "truncated",
+        "liveRuns",
+        "testRuns",
+        "p50Ms",
+        "p95Ms",
+        "cantDecideRate",
+        "runsByDay",
+        "stepLatency",
+        "outcomes",
+        "missingReasons",
+        "freshness",
+        "agents",
+        "egress"
+      ],
+      "additionalProperties": false
+    },
+    "PreviewRequest": {
+      "type": "object",
+      "properties": {
+        "employeeId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "employeeId"
+      ],
+      "additionalProperties": false
+    },
+    "PreviewToken": {
+      "type": "object",
+      "properties": {
+        "access_token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "access_token"
+      ],
+      "additionalProperties": false
+    },
+    "ApiClient": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "app",
+            "agent"
+          ]
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Domain"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "contextIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "employeeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "rateLimitPerSecond": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "grantVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "lastUsedAt": {
+          "type": "string"
+        },
+        "syncStatus": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "synced"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "domains",
+        "contextIds",
+        "employeeIds",
+        "rateLimitPerSecond",
+        "active",
+        "grantVersion",
+        "createdAt",
+        "syncStatus"
+      ],
+      "additionalProperties": false
+    },
+    "CreateApiClient": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "app",
+            "agent"
+          ]
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Domain"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "contextIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "employeeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "rateLimitPerSecond": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "domains",
+        "contextIds",
+        "employeeIds"
+      ],
+      "additionalProperties": false
+    },
+    "UpdateApiClient": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Domain"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "contextIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "employeeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "rateLimitPerSecond": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "ClientSecretGrant": {
+      "type": "object",
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/ApiClient"
+        },
+        "clientSecret": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "client",
+        "clientSecret"
+      ],
+      "additionalProperties": false
+    },
+    "OAuthToken": {
+      "type": "object",
+      "properties": {
+        "access_token": {
+          "type": "string"
+        },
+        "token_type": {
+          "type": "string",
+          "const": "Bearer"
+        },
+        "expires_in": {
+          "type": "integer",
+          "const": 300
+        }
+      },
+      "required": [
+        "access_token",
+        "token_type",
+        "expires_in"
+      ],
+      "additionalProperties": false
+    },
+    "MachinePrincipalGrant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "app",
+            "agent"
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Domain"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "allowed_contexts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "employee_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "rate_limit_per_second": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "grant_version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "active",
+        "domains",
+        "allowed_contexts",
+        "employee_ids",
+        "rate_limit_per_second",
+        "grant_version"
       ],
       "additionalProperties": false
     }

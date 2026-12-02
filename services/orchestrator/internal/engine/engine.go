@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,9 @@ func (e *Engine) Run(ctx context.Context, id string, req Request, principal iden
 	return e.run(ctx, id, req, principal, 0, map[string]bool{})
 }
 func (e *Engine) run(ctx context.Context, id string, req Request, principal identity.Principal, depth int, path map[string]bool) (result *Result, runErr error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	start := time.Now()
 	tracer := otel.Tracer("contextstudio/orchestrator")
 	ctx, span := tracer.Start(ctx, "context.run", trace.WithAttributes(attribute.String("context.id", id)))
@@ -52,6 +56,9 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 	}
 	if req.EmployeeID == "" {
 		req.EmployeeID = principal.EmployeeID
+	}
+	if req.Mode == "live" && strings.HasPrefix(req.EmployeeID, "TEST_") {
+		return nil, ErrForbidden
 	}
 	if req.EmployeeID == "" || (req.EmployeeID != principal.EmployeeID && !principal.CanPreview()) {
 		return nil, ErrForbidden
@@ -79,7 +86,18 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 		}
 		today = req.Today
 	}
-	res := &Result{RunID: "run_" + randomID(12), TraceID: randomID(16), Context: ContextRef{m.ContextID, m.Name, m.Version}, Outcome: Outcome{Type: m.Intent.OutcomeType, Value: "yes", Status: "answered"}, Conditions: []Condition{}, Rules: []RuleResult{}, Facts: []Fact{}, Missing: []Missing{}, Citations: []Citation{}, Steps: []Step{}, Inputs: req.Inputs}
+	kind := principal.CallerKind
+	if kind == "" {
+		kind = "user"
+	}
+	inputs := map[string]any{}
+	for k, v := range req.Inputs {
+		inputs[k] = v
+	}
+	res := &Result{CreatedAt: start.UTC().Format(time.RFC3339Nano), CallerID: principal.Subject, CallerKind: kind, Mode: req.Mode, RunID: "run_" + randomID(12), TraceID: randomID(16), Context: ContextRef{m.ContextID, m.Name, m.Version}, Outcome: Outcome{Type: m.Intent.OutcomeType, Value: "yes", Status: "answered"}, Conditions: []Condition{}, Rules: []RuleResult{}, Facts: []Fact{}, Missing: []Missing{}, Citations: []Citation{}, Steps: []Step{}, Inputs: inputs}
+	if principal.PreviewAs != "" {
+		res.Preview = &Preview{ActorID: principal.Subject, SubjectID: principal.PreviewAs, EmployeeID: principal.EmployeeID}
+	}
 	if span.SpanContext().IsValid() {
 		res.TraceID = span.SpanContext().TraceID().String()
 	}
@@ -90,11 +108,14 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 	}
 	mark(1, "Resolve Manifest version", 1, start, "ok", m.ContextID+"@"+m.Version+", signature verified")
 	mark(2, "Read question", 2, time.Now(), "skip", "Validated structured inputs supplied")
-	mark(3, "Plan approved rule order", 6, time.Now(), "ok", fmt.Sprintf("%d approved rules", len(p.order)))
+	mark(3, "Plan approved rule order", 6, time.Now(), "ok", fmt.Sprintf("%d approved rules; normal rules before explicit exception predicates", len(p.order)))
 	mark(4, "Load pinned rules", 3, time.Now(), "ok", "Programs compiled before requests")
 	fields := requiredFields(m)
 	tf := time.Now()
-	results := e.gw.FetchAll(ctx, m.Sources, gateway.Request{Principal: principal, EmployeeID: req.EmployeeID, Mode: req.Mode, Fields: fields})
+	results := e.gw.FetchAll(ctx, m.Sources, gateway.Request{Principal: principal, EmployeeID: req.EmployeeID, Mode: req.Mode, Fields: fields, ContextDomains: m.Governance.Domains, ContextCallers: m.Governance.Callers, Grants: m.Governance.Access, ExplicitAccess: m.ExplicitAccess()})
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	status := "ok"
 	for _, r := range results {
 		if errors.Is(r.Err, gateway.ErrForbidden) {
@@ -113,29 +134,9 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 	res.Facts = facts
 	mark(6, "Join fixture records", 5, tj, "ok", "Sources keyed by employee_id; fixture evaluation date "+today)
 	te := time.Now()
-	failed := false
-	for _, i := range p.order {
-		r := m.Rules[i]
-		ok, evalErr := p.programs[i].Eval(vars)
-		s := "met"
-		if evalErr != nil {
-			if rules.IsMissing(evalErr) {
-				s = "missing"
-				if len(res.Missing) == 0 {
-					res.Missing = append(res.Missing, Missing{r.Text, "Context owner"})
-				}
-			} else {
-				return nil, fmt.Errorf("rule %s evaluation failed", r.ID)
-			}
-		} else if !ok {
-			s = "not_met"
-			failed = true
-			if r.OnFail == "cant_decide" {
-				res.Missing = append(res.Missing, Missing{r.Text, "Context owner"})
-			}
-		}
-		res.Rules = append(res.Rules, RuleResult{r.ID, r.KP + "@" + r.KPVersion, r.Text, r.Page, s})
-		res.Citations = appendCitation(res.Citations, Citation{r.KP, r.KPVersion, r.Page})
+	failed, err := evaluateRules(ctx, p, vars, res)
+	if err != nil {
+		return nil, err
 	}
 	if len(res.Missing) > 0 {
 		res.Outcome.Value = "cant_decide"
@@ -235,6 +236,9 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 	}
 	if res.Outcome.Value == "cant_decide" {
 		res.Outcome.Status = "cant_decide"
+	}
+	if m.Intent.OutcomeType == "value" {
+		res.Outcome.Unit = m.Intent.OutputUnit
 	}
 	mark(9, "Compose Context package", 9, time.Now(), "ok", "Rules, facts and citations preserved")
 	res.Total = time.Since(start)

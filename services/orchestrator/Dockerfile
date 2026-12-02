@@ -1,5 +1,5 @@
 # Build with repository root as the Docker build context.
-FROM golang:1.23-alpine AS build
+FROM golang:1.27.4-alpine AS build
 WORKDIR /workspace/services/orchestrator
 COPY packages/contracts/gen/go /workspace/packages/contracts/gen/go
 COPY services/orchestrator/go.mod services/orchestrator/go.sum ./

@@ -40,6 +40,10 @@ func mergeChild(parent, child *Result) {
 	parent.Conditions = append(parent.Conditions, child.Conditions...)
 	for _, r := range child.Rules {
 		r.ID = child.Context.ID + "::" + r.ID
+		r.OverriddenBy = append([]string(nil), r.OverriddenBy...)
+		for i, id := range r.OverriddenBy {
+			r.OverriddenBy[i] = child.Context.ID + "::" + id
+		}
 		parent.Rules = append(parent.Rules, r)
 	}
 	for _, f := range child.Facts {

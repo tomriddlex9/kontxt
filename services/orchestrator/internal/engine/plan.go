@@ -6,6 +6,7 @@ import (
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/rules"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -24,6 +25,7 @@ type Plan struct {
 	output     rules.Program
 }
 type Engine struct {
+	retired  map[string]bool
 	gw       *gateway.Gateway
 	compiler rules.Compiler
 	key      ed25519.PublicKey
@@ -33,12 +35,25 @@ type Engine struct {
 }
 
 func New(gw *gateway.Gateway, c rules.Compiler, key ed25519.PublicKey) *Engine {
-	return &Engine{gw: gw, compiler: c, key: key, plans: map[string]map[string]*Plan{}, clock: time.Now}
+	return &Engine{gw: gw, compiler: c, key: key, plans: map[string]map[string]*Plan{}, retired: map[string]bool{}, clock: time.Now}
 }
-func (e *Engine) Load(m manifest.Manifest) error {
+func (e *Engine) Load(m manifest.Manifest) error { return e.LoadDurable(m, nil) }
+
+// LoadDurable validates/compiles first, then persists and activates under one publication lock.
+func (e *Engine) LoadDurable(m manifest.Manifest, persist func(manifest.Manifest) error) error {
 	if err := m.Verify(e.key); err != nil {
 		return err
 	}
+	// Detach maps and slices from the publisher/caller before retaining a signed plan.
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	var frozen manifest.Manifest
+	if err = json.Unmarshal(raw, &frozen); err != nil {
+		return err
+	}
+	m = frozen
 	p := &Plan{M: m}
 	indexes := map[string]int{}
 	for i, r := range m.Rules {
@@ -79,6 +94,9 @@ func (e *Engine) Load(m manifest.Manifest) error {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.retired[m.ContextID] {
+		return ErrRetired
+	}
 	if err := e.validateGraph(p); err != nil {
 		return err
 	}
@@ -87,9 +105,17 @@ func (e *Engine) Load(m manifest.Manifest) error {
 	}
 	if old, ok := e.plans[m.ContextID][m.Version]; ok {
 		if old.M.Hash == m.Hash {
+			if persist != nil {
+				return persist(m)
+			}
 			return nil
 		}
 		return errors.New("context versions are immutable; publish or test with a new version")
+	}
+	if persist != nil {
+		if err := persist(m); err != nil {
+			return err
+		}
 	}
 	e.plans[m.ContextID][m.Version] = p
 	return nil
@@ -119,7 +145,10 @@ func (e *Engine) Contexts(p identity.Principal) []manifest.Manifest {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	out := []manifest.Manifest{}
-	for _, versions := range e.plans {
+	for id, versions := range e.plans {
+		if e.retired[id] {
+			continue
+		}
 		var best *Plan
 		for _, plan := range versions {
 			if plan.M.Status == "live" && permitted(plan.M, p) && plan.M.Governance.EffectiveFrom <= e.clock().UTC().Format("2006-01-02") && (best == nil || versionLess(best.M.Version, plan.M.Version)) {
@@ -136,6 +165,9 @@ func (e *Engine) Contexts(p identity.Principal) []manifest.Manifest {
 func (e *Engine) resolve(id string, req Request, p identity.Principal) (*Plan, error) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
+	if e.retired[id] {
+		return nil, ErrRetired
+	}
 	versions, ok := e.plans[id]
 	if !ok {
 		return nil, ErrUnknownContext
@@ -204,4 +236,25 @@ func (e *Engine) validateGraph(candidate *Plan) error {
 		}
 	}
 	return nil
+}
+
+func (e *Engine) Retire(id string) { e.mu.Lock(); defer e.mu.Unlock(); e.retired[id] = true }
+
+// InputSchema returns a detached schema for the exact caller-selected cached
+// version. Reading a question never infers a clone's shape from its identifier.
+func (e *Engine) InputSchema(id string, req Request, p identity.Principal) (map[string]any, error) {
+	if req.Mode == "test" && !p.HasRole("context_owner", "admin", "domain_admin", "reviewer") {
+		return nil, ErrForbidden
+	}
+	plan, err := e.resolve(id, req, p)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(plan.M.Intent.InputSchema)
+	if err != nil {
+		return nil, err
+	}
+	var schema map[string]any
+	err = json.Unmarshal(raw, &schema)
+	return schema, err
 }

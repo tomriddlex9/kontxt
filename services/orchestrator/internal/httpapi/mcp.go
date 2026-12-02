@@ -1,13 +1,17 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
 
 	"contextstudio/orchestrator/internal/engine"
+	"contextstudio/orchestrator/internal/manifest"
 )
 
 type rpcRequest struct {
@@ -20,7 +24,33 @@ type rpcRequest struct {
 var toolNameRE = regexp.MustCompile(`[^a-z0-9_]+`)
 
 func toolName(name string) string {
-	return strings.Trim(toolNameRE.ReplaceAllString(strings.ToLower(name), "_"), "_")
+	name = strings.Trim(toolNameRE.ReplaceAllString(strings.ToLower(name), "_"), "_")
+	if len(name) > 40 {
+		name = name[:40]
+	}
+	return name
+}
+
+// Human names are not unique. Disambiguate collisions and reserved tool names
+// with a stable Context identity so a cloned Context can never shadow another.
+func contextToolNames(contexts []manifest.Manifest) map[string]string {
+	counts := map[string]int{}
+	for _, m := range contexts {
+		counts[toolName(m.Name)]++
+	}
+	names := map[string]string{}
+	for _, m := range contexts {
+		base := toolName(m.Name)
+		if base == "" {
+			base = "context"
+		}
+		if counts[toolName(m.Name)] > 1 || base == "find_context" || base == "resolve_context" || toolName(m.Name) == "" {
+			sum := sha256.Sum256([]byte(m.ContextID))
+			base += "__" + hex.EncodeToString(sum[:8])
+		}
+		names[m.ContextID] = base
+	}
+	return names
 }
 func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	var req rpcRequest
@@ -34,6 +64,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principal(r)
 	contexts := s.E.Contexts(p)
+	names := contextToolNames(contexts)
 	switch req.Method {
 	case "initialize":
 		respond(map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{"listChanged": false}}, "serverInfo": map[string]string{"name": "Context Studio local runtime", "version": "0.1.0"}})
@@ -42,7 +73,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		tools := []map[string]any{{"name": "find_context", "description": "Find permitted Live Contexts by question.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"question": map[string]string{"type": "string"}}, "required": []string{"question"}, "additionalProperties": false}}, {"name": "resolve_context", "description": "Resolve a question using approved rules. Quote the outcome, conditions and citations faithfully.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"question": map[string]string{"type": "string"}}, "required": []string{"question"}, "additionalProperties": false}}}
 		for _, m := range contexts {
-			tools = append(tools, map[string]any{"name": toolName(m.Name), "description": "Run " + m.Name + " using approved rules. Preserve outcome, conditions and citations.", "inputSchema": m.Intent.InputSchema})
+			tools = append(tools, map[string]any{"name": names[m.ContextID], "description": "Run " + m.Name + " using approved rules. Preserve outcome, conditions and citations.", "inputSchema": m.Intent.InputSchema})
 		}
 		respond(map[string]any{"tools": tools})
 	case "tools/call":
@@ -70,14 +101,18 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 		if call.Name == "resolve_context" {
 			question, _ := call.Arguments["question"].(string)
 			var err error
-			id, run, err = parseAsk(AskRequest{Question: question}, p)
+			id, run, err = s.prepareAsk(AskRequest{Question: question}, p)
 			if err != nil {
-				respond(mcpContent(map[string]string{"code": "needs_clarification", "message": err.Error()}, true))
+				code := "needs_clarification"
+				if errors.Is(err, engine.ErrForbidden) {
+					code = "forbidden"
+				}
+				respond(mcpContent(map[string]string{"code": code, "message": err.Error()}, true))
 				return
 			}
 		} else {
 			for _, m := range contexts {
-				if toolName(m.Name) == call.Name {
+				if names[m.ContextID] == call.Name {
 					id = m.ContextID
 					break
 				}
@@ -87,14 +122,17 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 			reject(-32602, "Unknown or unauthorized Context tool")
 			return
 		}
-		result, err := s.E.Run(r.Context(), id, run, p)
+		result, err := s.runPackage(r.Context(), p, id, run, true, "")
 		if err != nil {
 			respond(mcpContent(map[string]string{"code": "context_unavailable", "message": err.Error()}, true))
 			return
 		}
-		s.record(result, run, p, "")
 		// Prompt-sized view omits UI-only step timings and wording without dropping citations/facts.
-		raw, _ := json.Marshal(result)
+		raw, encodeErr := json.Marshal(result)
+		if encodeErr != nil {
+			respond(mcpContent(map[string]string{"code": "response_contract_error", "message": "The Context package could not be encoded"}, true))
+			return
+		}
 		var compact map[string]any
 		_ = json.Unmarshal(raw, &compact)
 		delete(compact, "steps")

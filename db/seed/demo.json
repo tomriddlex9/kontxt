@@ -1130,6 +1130,7 @@
           "version": "1.0",
           "ruleIds": [
             "R5",
+            "R6",
             "R7"
           ]
         },
@@ -2014,5 +2015,317 @@
       ],
       "receivedAt": "2026-11-24T16:05:00+05:30"
     }
-  ]
+  ],
+  "testEmployees": [
+    {
+      "id": "TEST_VPN_FALSE",
+      "name": "Synthetic VPN disabled",
+      "role": "Senior Engineer",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": 18,
+      "remoteDaysUsed": 12,
+      "laptopVpn": false,
+      "manager": "Kiran Rao"
+    },
+    {
+      "id": "TEST_NO_BALANCE",
+      "name": "Synthetic leave balance exhausted",
+      "role": "Senior Engineer",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": 0,
+      "remoteDaysUsed": 12,
+      "laptopVpn": true,
+      "manager": "Kiran Rao"
+    },
+    {
+      "id": "TEST_CONTRACT",
+      "name": "Synthetic contract employee",
+      "role": "Senior Engineer",
+      "employmentType": "Contract",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": 18,
+      "remoteDaysUsed": 12,
+      "laptopVpn": true,
+      "manager": "Kiran Rao"
+    },
+    {
+      "id": "TEST_MISSING_BALANCE",
+      "name": "Synthetic unavailable balance",
+      "role": "Senior Engineer",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": null,
+      "remoteDaysUsed": 12,
+      "laptopVpn": true,
+      "manager": "Kiran Rao"
+    }
+  ],
+  "examples": {
+    "ctx_wfa": [
+      {
+        "id": "priya-success",
+        "label": "Priya with conditions",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "yes_with_conditions",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-boundary",
+        "label": "Priya exactly at abroad cap",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 18,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "yes_with_conditions",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "rahul-cap",
+        "label": "Rahul over annual cap",
+        "input": {
+          "employeeId": "E1107",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "arjun-probation",
+        "label": "Arjun on probation",
+        "input": {
+          "employeeId": "E1219",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-over-balance",
+        "label": "Requested leave exceeds balance",
+        "input": {
+          "employeeId": "E1042",
+          "days": 19,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-short-notice",
+        "label": "Insufficient advance notice",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-04",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "false-vpn",
+        "label": "VPN is explicitly disabled",
+        "input": {
+          "employeeId": "TEST_VPN_FALSE",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "no-balance",
+        "label": "No remaining privilege leave",
+        "input": {
+          "employeeId": "TEST_NO_BALANCE",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "contract",
+        "label": "Contract employment is ineligible",
+        "input": {
+          "employeeId": "TEST_CONTRACT",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "missing-device",
+        "label": "Meera laptop record missing",
+        "input": {
+          "employeeId": "E1301",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "cant_decide",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "missing-balance",
+        "label": "Leave balance unavailable",
+        "input": {
+          "employeeId": "TEST_MISSING_BALANCE",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "cant_decide",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      }
+    ],
+    "ctx_pl_elig": [
+      {
+        "id": "priya-success",
+        "label": "Priya with conditions",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "yes_with_conditions",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-over-balance",
+        "label": "Requested leave exceeds balance",
+        "input": {
+          "employeeId": "E1042",
+          "days": 19,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-short-notice",
+        "label": "Insufficient advance notice",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-04",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "contract",
+        "label": "Contract employment is ineligible",
+        "input": {
+          "employeeId": "TEST_CONTRACT",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "missing-balance",
+        "label": "Leave balance unavailable",
+        "input": {
+          "employeeId": "TEST_MISSING_BALANCE",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "cant_decide",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-balance-boundary",
+        "label": "Exactly the available balance",
+        "input": {
+          "employeeId": "E1042",
+          "days": 18,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "yes_with_conditions",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "missing-balance-again",
+        "label": "Unavailable balance with a different duration",
+        "input": {
+          "employeeId": "TEST_MISSING_BALANCE",
+          "days": 2,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "cant_decide",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      }
+    ]
+  }
 }

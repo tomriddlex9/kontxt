@@ -175,3 +175,29 @@ func BenchmarkRun(b *testing.B) {
 		}
 	}
 }
+
+func TestLoadedManifestDetachedFromCaller(t *testing.T) {
+	e, key := setup(t)
+	m := testutil.Source(t, "ctx_wfa")
+	m.ContextID = "ctx_immutable_alias"
+	m = testutil.Sign(t, m, key)
+	if err := e.Load(m); err != nil {
+		t.Fatal(err)
+	}
+	m.Rules[0].CEL = "false"
+	m.Governance.Callers[0] = "untrusted"
+	m.Intent.InputSchema["properties"] = map[string]any{}
+	res, err := e.Run(context.Background(), "ctx_immutable_alias", request("E1042", 5, 10), owner)
+	if err != nil || res.Outcome.Value != "yes_with_conditions" {
+		t.Fatal("caller mutated a loaded signed plan")
+	}
+}
+
+func TestCanceledRequestDoesNotProduceBusinessOutcome(t *testing.T) {
+	e, _ := setup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if result, err := e.Run(ctx, "ctx_wfa", request("E1042", 5, 10), owner); !errors.Is(err, context.Canceled) || result != nil {
+		t.Fatal("canceled request produced a business package")
+	}
+}

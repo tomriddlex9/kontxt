@@ -1,0 +1,163 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"net"
+	"net/http"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	contextv1 "contextstudio/contracts/rpc/contextstudio/v1"
+	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
+	"contextstudio/orchestrator/internal/engine"
+	"contextstudio/orchestrator/internal/manifest"
+	"contextstudio/orchestrator/internal/testutil"
+	"golang.org/x/net/http2"
+	"google.golang.org/protobuf/types/known/structpb"
+)
+
+// Real HTTP/2 framing over net.Pipe exercises Connect/gRPC clients without
+// requiring a listening socket or weakening the desktop filesystem sandbox.
+func rpcHTTPClient(t *testing.T, h http.Handler) *http.Client {
+	t.Helper()
+	transport := &http2.Transport{AllowHTTP: true, DialTLSContext: func(ctx context.Context, network, address string, config *tls.Config) (net.Conn, error) {
+		client, server := net.Pipe()
+		go (&http2.Server{}).ServeConn(server, &http2.ServeConnOpts{Handler: h})
+		return client, nil
+	}}
+	t.Cleanup(transport.CloseIdleConnections)
+	return &http.Client{Transport: transport, Timeout: 3 * time.Second}
+}
+func TestRuntimeRPCProtocolsSharePackagesAndPermissions(t *testing.T) {
+	for _, protocol := range []struct {
+		name    string
+		options []connect.ClientOption
+	}{{"connect-protobuf", nil}, {"connect-json", []connect.ClientOption{connect.WithProtoJSON()}}, {"grpc", []connect.ClientOption{connect.WithGRPC()}}, {"grpc-web", []connect.ClientOption{connect.WithGRPCWeb()}}} {
+		t.Run(protocol.name, func(t *testing.T) {
+			server, key := fixtureService(t)
+			client := contextstudiov1connect.NewRuntimeServiceClient(rpcHTTPClient(t, server.Routes()), "http://context-runtime.test", protocol.options...)
+			date := time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")
+			inputs, err := structpb.NewStruct(map[string]any{"days": 5.0, "start_date": date, "abroad_days": 10.0, "destination": "Dubai"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			request := connect.NewRequest(&contextv1.RunContextRequest{ContextId: "ctx_wfa", EmployeeId: "E1042", Inputs: inputs, Mode: "test", Version: "1.3.0"})
+			request.Header().Set("Authorization", "Bearer "+accessToken(t, key))
+			response, err := client.RunContext(context.Background(), request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pkg := response.Msg.GetPackage().AsMap()
+			if pkg["outcome"].(map[string]any)["value"] != "yes_with_conditions" || pkg["context"].(map[string]any)["id"] != "ctx_wfa" || response.Header().Get("X-Trace-Id") == "" {
+				t.Fatalf("RPC lost outcome or trace: %#v", pkg)
+			}
+			response, err = client.ResolveContext(context.Background(), request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, exists := response.Msg.GetPackage().AsMap()["wording"]; exists {
+				t.Fatal("Resolve unexpectedly included human wording")
+			}
+			ask := connect.NewRequest(&contextv1.AskRequest{Question: "Can Meera take 5 days leave from " + date + " then work from London for 8 days?"})
+			ask.Header().Set("Authorization", "Bearer "+accessToken(t, key))
+			answer, err := client.Ask(context.Background(), ask)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if answer.Msg.GetPackage().AsMap()["outcome"].(map[string]any)["value"] != "cant_decide" {
+				t.Fatal("RPC reader guessed missing laptop")
+			}
+			anonymous := connect.NewRequest(&contextv1.RunContextRequest{ContextId: "ctx_wfa", Inputs: inputs})
+			if _, err = client.RunContext(context.Background(), anonymous); connect.CodeOf(err) != connect.CodeUnauthenticated {
+				t.Fatalf("anonymous RPC accepted: %v", err)
+			}
+			asker := testutil.Token(t, key, "local-access", map[string]any{"iss": "context-studio", "aud": "context-runtime", "sub": "asker", "employee_id": "E1042", "roles": []string{"asker"}, "domains": []string{"HR"}, "exp": time.Now().Add(time.Minute).Unix()})
+			forbidden := connect.NewRequest(&contextv1.RunContextRequest{ContextId: "ctx_wfa", EmployeeId: "E1107", Inputs: inputs})
+			forbidden.Header().Set("Authorization", "Bearer "+asker)
+			if _, err = client.RunContext(context.Background(), forbidden); connect.CodeOf(err) != connect.CodePermissionDenied {
+				t.Fatalf("RPC bypassed employee permission: %v", err)
+			}
+			server.E.Retire("ctx_wfa")
+			if _, err = client.RunContext(context.Background(), request); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+				t.Fatalf("RPC ran retired Context: %v", err)
+			}
+		})
+	}
+}
+func TestRPCErrorsPreserveTransportMeaning(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		code connect.Code
+	}{{engine.ErrForbidden, connect.CodePermissionDenied}, {engine.ErrUnknownContext, connect.CodeNotFound}, {engine.ErrRetired, connect.CodeFailedPrecondition}, {ErrRunStorage, connect.CodeUnavailable}, {context.DeadlineExceeded, connect.CodeDeadlineExceeded}, {context.Canceled, connect.CodeCanceled}, {errors.New("invalid date"), connect.CodeInvalidArgument}} {
+		if got := connect.CodeOf(rpcError(context.Background(), c.err)); got != c.code {
+			t.Fatalf("%v mapped to %v want %v", c.err, got, c.code)
+		}
+	}
+}
+
+func TestRPCAskSelectedCloneReadsItsActualSchema(t *testing.T) {
+	server, key := fixtureService(t)
+	clone := testutil.Source(t, "ctx_wfa")
+	clone.ContextID = "ctx_c9e1f2710a1f4f95"
+	if err := server.E.Load(testutil.Sign(t, clone, key)); err != nil {
+		t.Fatal(err)
+	}
+	client := contextstudiov1connect.NewRuntimeServiceClient(rpcHTTPClient(t, server.Routes()), "http://runtime.test", connect.WithGRPC())
+	date := time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")
+	request := connect.NewRequest(&contextv1.AskRequest{ContextId: clone.ContextID, Question: "Can Priya take 5 days leave from " + date + " then work from Dubai for 10 days?"})
+	request.Header().Set("Authorization", "Bearer "+accessToken(t, key))
+	response, err := client.Ask(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := response.Msg.GetPackage().AsMap()
+	if pkg["context"].(map[string]any)["id"] != clone.ContextID || pkg["inputs"].(map[string]any)["abroad_days"] != float64(10) {
+		t.Fatal("gRPC Ask failed selected clone input schema")
+	}
+}
+
+func TestRPCPackageRetainsExplicitExceptionProvenance(t *testing.T) {
+	server, key := fixtureService(t)
+	m := testutil.Source(t, "ctx_pl_elig")
+	m.ContextID = "ctx_rpc_exception"
+	m.Conditions = []manifest.Condition{}
+	m.Rules[2].CEL = "false"
+	m.Rules = append(m.Rules, manifest.Rule{ID: "E_R7", SourceRuleID: "R7", KP: m.Rules[2].KP, KPVersion: m.Rules[2].KPVersion, Page: 17, Text: "Explicit reviewed notice waiver", Kind: "exception", CEL: "true", Effect: "allow", Overrides: []string{"R7"}})
+	m.Execution.Order = append(m.Execution.Order, "E_R7")
+	if err := server.E.Load(testutil.Sign(t, m, key)); err != nil {
+		t.Fatal(err)
+	}
+	client := contextstudiov1connect.NewRuntimeServiceClient(rpcHTTPClient(t, server.Routes()), "http://runtime.test", connect.WithGRPC())
+	inputs, _ := structpb.NewStruct(map[string]any{"days": 5.0, "start_date": time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")})
+	request := connect.NewRequest(&contextv1.RunContextRequest{ContextId: m.ContextID, Inputs: inputs, Mode: "test"})
+	request.Header().Set("Authorization", "Bearer "+accessToken(t, key))
+	response, err := client.RunContext(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := response.Msg.GetPackage().AsMap()
+	if pkg["outcome"].(map[string]any)["value"] != "yes" {
+		t.Fatal("approved exception not applied")
+	}
+	found := false
+	for _, row := range pkg["rules"].([]any) {
+		rule := row.(map[string]any)
+		if rule["id"] == "R7" {
+			if rule["status"] != "not_met" || rule["overridden_by"].([]any)[0] != "E_R7" {
+				t.Fatal("original failure rewritten")
+			}
+		}
+		if rule["id"] == "E_R7" {
+			found = true
+			if rule["status"] != "applied" || rule["effect"] != "allow" || rule["source_rule_id"] != "R7" {
+				t.Fatal("exception provenance lost over RPC")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("exception row absent over RPC")
+	}
+}

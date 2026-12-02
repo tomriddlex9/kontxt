@@ -1,6 +1,7 @@
 package manifest_test
 
 import (
+	"bytes"
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/testutil"
 	"encoding/json"
@@ -31,5 +32,43 @@ func TestManifestSignature(t *testing.T) {
 	wrong, _ := testutil.Key(t)
 	if valid.Verify(wrong) == nil {
 		t.Fatal("wrong key accepted")
+	}
+}
+
+func TestOptionalWireValuesSurviveSignedRoundTrip(t *testing.T) {
+	pub, key := testutil.Key(t)
+	source := testutil.Source(t, "ctx_wfa")
+	raw, err := json.Marshal(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	_ = json.Unmarshal(raw, &document)
+	document["governance"].(map[string]any)["access"] = []any{}
+	document["knowledge_pins"] = []any{}
+	document["conditions"].([]any)[0].(map[string]any)["when"] = ""
+	raw, _ = json.Marshal(document)
+	var parsed manifest.Manifest
+	if err = json.Unmarshal(raw, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	signed := testutil.Sign(t, parsed, key)
+	encoded, err := json.Marshal(signed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roundTrip manifest.Manifest
+	if err = json.Unmarshal(encoded, &roundTrip); err != nil {
+		t.Fatal(err)
+	}
+	if err = roundTrip.Verify(pub); err != nil {
+		t.Fatalf("optional presence invalidated publisher signature: %v", err)
+	}
+	if !bytes.Contains(encoded, []byte(`"access":[]`)) || !bytes.Contains(encoded, []byte(`"when":""`)) {
+		t.Fatal("explicit signed optional values collapsed to defaults")
+	}
+	roundTrip.Name = "tampered"
+	if roundTrip.Verify(pub) == nil {
+		t.Fatal("original wire body concealed a domain mutation")
 	}
 }

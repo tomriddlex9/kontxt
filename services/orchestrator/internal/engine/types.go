@@ -7,6 +7,7 @@ import (
 
 var ErrUnknownContext = errors.New("no permitted live context found")
 var ErrForbidden = errors.New("context access denied")
+var ErrRetired = errors.New("Context is retired")
 
 type Request struct {
 	EmployeeID string         `json:"employee_id"`
@@ -16,11 +17,15 @@ type Request struct {
 	Today      string         `json:"today,omitempty"`
 }
 type RuleResult struct {
-	ID     string `json:"id"`
-	KP     string `json:"kp"`
-	Text   string `json:"text"`
-	Page   int    `json:"page"`
-	Status string `json:"status"`
+	SourceRuleID string   `json:"source_rule_id,omitempty"`
+	OverriddenBy []string `json:"overridden_by,omitempty"`
+	Kind         string   `json:"kind,omitempty"`
+	Effect       string   `json:"effect,omitempty"`
+	ID           string   `json:"id"`
+	KP           string   `json:"kp"`
+	Text         string   `json:"text"`
+	Page         int      `json:"page"`
+	Status       string   `json:"status"`
 }
 type Step struct {
 	N      int     `json:"n"`
@@ -57,11 +62,22 @@ type ContextRef struct {
 	Version string `json:"version"`
 }
 type Outcome struct {
+	Unit   string `json:"unit,omitempty"`
 	Type   string `json:"type"`
 	Value  any    `json:"value"`
 	Status string `json:"status,omitempty"`
 }
+type Preview struct {
+	ActorID    string `json:"actor_id"`
+	SubjectID  string `json:"subject_id"`
+	EmployeeID string `json:"employee_id"`
+}
 type Result struct {
+	Preview    *Preview       `json:"preview,omitempty"`
+	CreatedAt  string         `json:"created_at,omitempty"`
+	CallerID   string         `json:"caller_id,omitempty"`
+	CallerKind string         `json:"caller_kind,omitempty"`
+	Mode       string         `json:"mode,omitempty"`
 	RunID      string         `json:"run_id"`
 	Context    ContextRef     `json:"context"`
 	Outcome    Outcome        `json:"outcome"`

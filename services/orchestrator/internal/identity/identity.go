@@ -14,6 +14,9 @@ import (
 )
 
 type Principal struct {
+	PreviewAs  string   `json:"preview_as,omitempty"`
+	Preview    bool     `json:"preview,omitempty"`
+	CallerKind string   `json:"caller_kind,omitempty"`
 	Subject    string   `json:"sub"`
 	Email      string   `json:"email"`
 	EmployeeID string   `json:"employee_id"`
@@ -108,6 +111,17 @@ func VerifyAccess(token string, key ed25519.PublicKey, now time.Time) (Principal
 	raw, _ := json.Marshal(c)
 	if json.Unmarshal(raw, &p) != nil || p.Subject == "" || len(p.Roles) == 0 || len(p.Domains) == 0 {
 		return p, errors.New("incomplete identity claims")
+	}
+	if p.PreviewAs != "" {
+		if len(p.Roles) != 1 || p.Roles[0] != "asker" || p.EmployeeID == "" {
+			return Principal{}, errors.New("preview tokens must carry only target asker rights")
+		}
+		p.Preview = true
+	} else if p.Preview {
+		return Principal{}, errors.New("preview target is required")
+	}
+	if p.CallerKind != "" && p.CallerKind != "user" && p.CallerKind != "app" && p.CallerKind != "agent" {
+		return Principal{}, errors.New("invalid caller kind")
 	}
 	return p, nil
 }
