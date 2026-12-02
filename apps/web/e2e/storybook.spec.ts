@@ -34,15 +34,34 @@ test.describe("area accessibility", () => {
     "admin-clientform--new-client",
     "admin-clientform--scoped-agent",
     "admin-onetimesecret--masked",
+    "data-sources-registry--registered",
+    "data-sources-registry--loading",
+    "data-sources-registry--empty",
+    "data-sources-registry--error",
+    "data-sources-registry--permission-denied",
+    "data-sources-registry--every-status",
+    "data-sources-detail--not-configured",
+    "data-sources-detail--local-only",
+    "data-sources-detail--needs-attention",
+    "data-sources-registration--default",
+    "data-sources-registration--no-owner",
   ]) {
     test(`${id} passes WCAG checks`, async ({ page }) => {
       await page.goto(`${storybook}/iframe.html?id=${id}&viewMode=story`);
-      if (id === "admin-onetimesecret--masked")
+      if (
+        id === "admin-onetimesecret--masked" ||
+        id.startsWith("data-sources-registration")
+      )
         await expect(page.getByRole("dialog")).toBeVisible();
+      else if (id === "data-sources-registry--loading")
+        await expect(
+          page.getByRole("status", { name: "Loading sources" }),
+        ).toBeVisible();
       else await expect(page.locator("#storybook-root")).not.toBeEmpty();
       const result = await new AxeBuilder({ page })
         .include(
-          id === "admin-onetimesecret--masked"
+          id === "admin-onetimesecret--masked" ||
+            id.startsWith("data-sources-registration")
             ? '[role="dialog"]'
             : "#storybook-root",
         )

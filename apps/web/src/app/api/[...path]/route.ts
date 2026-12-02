@@ -1,4 +1,9 @@
-import { PreviewTokenSchema } from "@/lib/contracts/schemas";
+import {
+  PreviewTokenSchema,
+  SourceConnectionV2Schema,
+  SourceListV2Schema,
+  SourceScopeOptionsV2Schema,
+} from "@/lib/contracts/schemas";
 import { withRequestTrace, activeTraceId } from "@/lib/server/tracing";
 import { readBoundedRequestBody } from "@/lib/server/request-body";
 import { upstreamFetch } from "@/lib/server/upstream-fetch";
@@ -67,6 +72,27 @@ async function proxyRequest(
       { status: 400 },
     );
   const path = segments.join("/");
+  const sourceV2 =
+    path === "v2/sources" ||
+    path === "v2/source-scopes" ||
+    /^v2\/sources\/source_[A-Za-z0-9_-]+(?::disable)?$/.test(path);
+  if (segments[0] === "v2" && !sourceV2)
+    return NextResponse.json(
+      { code: "unsupported_api", message: "This operation is unavailable." },
+      { status: 404 },
+    );
+  if (sourceV2) {
+    const allowed = path.endsWith(":disable")
+      ? ["POST"]
+      : path === "v2/sources"
+        ? ["GET", "HEAD", "POST"]
+        : ["GET", "HEAD"];
+    if (!allowed.includes(req.method))
+      return NextResponse.json(
+        { code: "method_not_allowed", message: "This method is unavailable." },
+        { status: 405, headers: { allow: allowed.join(", ") } },
+      );
+  }
   const origin = publicOrigin(req);
   if (
     mutating.has(req.method) &&
@@ -95,6 +121,11 @@ async function proxyRequest(
     );
   const jar = await cookies();
   const token = jar.get("cs_session")?.value;
+  if (sourceV2 && !token)
+    return NextResponse.json(
+      { code: "unauthenticated", message: "Sign in to manage data sources." },
+      { status: 401 },
+    );
   const headers = new Headers({
     "content-type": "application/json",
     "x-request-id": traceId,
@@ -206,7 +237,9 @@ async function proxyRequest(
     const base = isRuntime
       ? process.env.ORCHESTRATOR_URL || "http://localhost:18080"
       : studioUrl();
-    const url = `${base}/v1/${runtimeCatalog ? "contexts" : path}${runtimeCatalog ? "" : req.nextUrl.search}`;
+    const url = sourceV2
+      ? `${base}/${path}${req.nextUrl.search}`
+      : `${base}/v1/${runtimeCatalog ? "contexts" : path}${runtimeCatalog ? "" : req.nextUrl.search}`;
     const response = await proxyFetch(url, {
       method: req.method,
       headers,
@@ -224,12 +257,21 @@ async function proxyRequest(
       duration_ms: Date.now() - started,
     });
     const responseHeaders = forwardedHeaders(response);
+    if (sourceV2) responseHeaders.set("cache-control", "no-store");
     if (req.method === "HEAD" || [204, 205, 304].includes(response.status))
       return new NextResponse(null, {
         status: response.status,
         headers: responseHeaders,
       });
     const jsonResponse = response.headers.get("content-type")?.includes("json");
+    if (sourceV2 && response.ok && !jsonResponse)
+      return NextResponse.json(
+        {
+          code: "invalid_response",
+          message: "Source metadata could not be read. Please retry.",
+        },
+        { status: 502 },
+      );
     if (path.startsWith("auth/") && !jsonResponse)
       return NextResponse.json(
         {
@@ -267,6 +309,24 @@ async function proxyRequest(
       message: "The service returned an unreadable response. Please retry.",
       trace_id: traceId,
     }));
+    // Strict public contracts prevent an upstream private field from reaching
+    // the browser, including fields nested in collection items or configuration.
+    if (sourceV2 && response.ok) {
+      const schema =
+        path === "v2/source-scopes"
+          ? SourceScopeOptionsV2Schema
+          : path === "v2/sources" && ["GET", "HEAD"].includes(req.method)
+            ? SourceListV2Schema
+            : SourceConnectionV2Schema;
+      if (!schema.safeParse(data).success)
+        return NextResponse.json(
+          {
+            code: "invalid_response",
+            message: "Source metadata could not be read. Please retry.",
+          },
+          { status: 502 },
+        );
+    }
     if (
       response.ok &&
       path.startsWith("auth/") &&

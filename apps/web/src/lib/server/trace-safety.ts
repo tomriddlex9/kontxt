@@ -1,6 +1,9 @@
 const segments = new Set([
   "api",
   "v1",
+  "v2",
+  "sources",
+  "source-scopes",
   "auth",
   "login",
   "logout",
@@ -46,7 +49,7 @@ export function safeRoute(path: string): string {
       const [base, action] = segment.split(":");
       const key = segments.has(base) || /^\[.*\]$/.test(base) ? base : "{id}";
       return action
-        ? `${key}:${["run", "resolve", "clone", "retire", "working-copy", "submit", "publish", "decide", "accept", "reject", "upgrade", "done"].includes(action) ? action : "{action}"}`
+        ? `${key}:${["run", "resolve", "clone", "retire", "working-copy", "submit", "publish", "decide", "accept", "reject", "upgrade", "done", "disable"].includes(action) ? action : "{action}"}`
         : key;
     })
     .join("/");

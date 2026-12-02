@@ -243,6 +243,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from app.api.catalog import install_catalog_routes
 
     install_catalog_routes(app, get_db, get_user, add_inbox)
+    from app.api.sources import install_source_routes
+
+    install_source_routes(app, get_db, get_user)
     from app.api.reconciliation import install_reconciliation_routes
 
     install_reconciliation_routes(app, settings, get_db, get_user, add_inbox)

@@ -148,6 +148,7 @@ export function RunsView({
             </Select>
             <Select
               aria-label="Context"
+              className="w-full min-w-0 max-w-full sm:w-auto sm:max-w-72"
               value={context}
               onChange={(e) => update("context", e.target.value)}
             >

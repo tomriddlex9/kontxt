@@ -17,6 +17,7 @@ from app.auth import hash_password
 from app.config import Settings
 from app.contracts import validate
 from app.db import ContextRecord, DocumentRecord, User, VersionRecord, audit, database
+from app.infrastructure.database import BusinessUnitRecord, OrganizationRecord, SourceMembershipRecord
 
 
 def seed(settings: Settings) -> None:
@@ -47,12 +48,28 @@ def seed(settings: Settings) -> None:
                           "name": employee["name"], "employeeId": employee["id"],
                           "roles": ["asker"], "domains": ["HR"]})
         users.extend(json.loads(os.environ.get("SEED_USERS", "[]")))
+        if not db.get(OrganizationRecord, "org_local"):
+            db.add(OrganizationRecord(id="org_local", name="Local organization"))
+            db.flush()
+        if not db.get(BusinessUnitRecord, "bu_default"):
+            db.add(BusinessUnitRecord(id="bu_default", organization_id="org_local", name="Default business unit"))
+            db.flush()
+        new_users: list[User] = []
         for value in users:
             if not db.scalar(select(User).where(User.email == value["email"].lower())):
-                db.add(User(id=value["id"], email=value["email"].lower(), name=value["name"],
+                new_user = User(id=value["id"], email=value["email"].lower(), name=value["name"],
                             employee_id=value.get("employeeId"), password_hash=hash_password(value.get("password", password)),
                             roles=value["roles"], domains=value["domains"], active=True,
-                            must_change_password=value.get("mustChangePassword", True)))
+                            must_change_password=value.get("mustChangePassword", True))
+                db.add(new_user)
+                new_users.append(new_user)
+        db.flush()
+        # Explicit local seeding grants only newly created demo identities. Reseeding
+        # cannot recreate a deleted/revoked membership for an existing identity.
+        for new_user in new_users:
+            for domain in dict.fromkeys(new_user.domains):
+                db.add(SourceMembershipRecord(user_id=new_user.id, organization_id="org_local",
+                    business_unit_id="bu_default", domain=domain, active=True))
         db.flush()
         from app.application.machine_clients import sync_user_principal
         for user in db.scalars(select(User)):

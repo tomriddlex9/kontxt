@@ -2,6 +2,18 @@
 
 Context Studio assembles approved policy rules and business data into versioned **Contexts**. The local application has a Next.js frontend, a Python Studio API, and a Go CEL runtime. Agents propose; people approve; rules produce outcomes.
 
+Start with [the documentation index](docs/README.md), [the product overview](docs/product-overview.md), and [the coding-agent handoff](docs/agent-handoff.md). Coding agents must also read [AGENTS.md](AGENTS.md); [CLAUDE.md](CLAUDE.md) provides the same entrypoint for Claude-based tools.
+
+## Source-platform extension
+
+The accepted next release adds file uploads (CSV, XLSX, JSON/JSONL, Parquet), relational databases (PostgreSQL, MySQL, SQL Server), warehouses (Databricks, Snowflake, BigQuery), object storage (S3, Azure Blob/ADLS, GCS), and REST/OData sources. It connects source discovery to versioned Data Products and Context-specific semantic bindings, with hybrid live/snapshot serving, a Neo4j metadata projection, and an administrator-configured hosted embedding gateway.
+
+See [the implementation plan](docs/implementation/source-bindings-plan.md), [source architecture](docs/architecture/source-data-products.md), [binding architecture](docs/architecture/semantic-bindings.md), and [live-provider verification matrix](docs/verification/live-connector-matrix.md). These are specifications, not claims that providers are connected. Current milestone evidence is tracked in [the delivery log](docs/implementation/delivery-log.md).
+
+The first implemented slice is available at [Data → Sources](http://localhost:3000/data?tab=sources): register scoped source metadata, inspect its owner and verification state, and disable it. All 13 source families can be registered; uploading files, configuring credentials, discovery and source reads are still planned. New source metadata requires explicit organization/BU/domain membership, including for administrators; see the [connector runbook](docs/runbooks/connectors.md) for provisioning prerequisites.
+
+Real provider accounts and approved test datasets must be supplied through secure configuration. Simulator checks do not satisfy the live-provider completion gate. No external accounts, warehouses or storage resources are provisioned automatically.
+
 ## Local setup
 
 Prerequisites: Node 22+, pnpm 10.15, Python 3.12 through uv, Go 1.27.4+, and Docker Compose. Run `make doctor` to check your tools. Docker Desktop or OrbStack must be running.
@@ -30,6 +42,7 @@ make dev
 | `apps/web`              | Authenticated Next.js application and same-origin backend-for-frontend        |
 | `services/studio`       | Users, sessions, Context versions, Assembly, governance, catalog, ingestion   |
 | `services/orchestrator` | Signed Manifest loading, data gateway, CEL evaluation, Context packages, MCP  |
+| `services/connectors`   | Reserved isolated connector boundary and instructions; execution is planned  |
 | `packages/contracts`    | Canonical JSON Schemas, API protobuf definitions, generated models            |
 | `packages/theme`        | Shared Helio theme tokens                                                     |
 | `db`                    | Ordered PostgreSQL migrations and canonical synthetic seed fixtures           |

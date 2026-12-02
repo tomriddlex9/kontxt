@@ -18,6 +18,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     String,
     Text,
@@ -53,6 +54,51 @@ class User(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[str] = mapped_column(String(40), default=now)
+
+
+class OrganizationRecord(Base):
+    __tablename__ = "studio_organization"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+
+
+class BusinessUnitRecord(Base):
+    __tablename__ = "studio_business_unit"
+    __table_args__ = (UniqueConstraint("id", "organization_id"),)
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("studio_organization.id"))
+    name: Mapped[str] = mapped_column(String(160))
+
+
+class SourceMembershipRecord(Base):
+    __tablename__ = "studio_source_membership"
+    __table_args__ = (ForeignKeyConstraint(
+        ["business_unit_id", "organization_id"], ["studio_business_unit.id", "studio_business_unit.organization_id"]
+    ),)
+    user_id: Mapped[str] = mapped_column(ForeignKey("studio_user.id"), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    business_unit_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    domain: Mapped[str] = mapped_column(String(80), primary_key=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class SourceConnectionRecord(Base):
+    __tablename__ = "studio_source_connection"
+    __table_args__ = (ForeignKeyConstraint(
+        ["business_unit_id", "organization_id"], ["studio_business_unit.id", "studio_business_unit.organization_id"]
+    ),)
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(String(80), index=True)
+    business_unit_id: Mapped[str] = mapped_column(String(80), index=True)
+    domain: Mapped[str] = mapped_column(String(80), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(40))
+    owner_id: Mapped[str] = mapped_column(ForeignKey("studio_user.id"))
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(40), default="unconfigured")
+    created_by: Mapped[str] = mapped_column(ForeignKey("studio_user.id"))
+    created_at: Mapped[str] = mapped_column(String(40), default=now)
+    updated_at: Mapped[str] = mapped_column(String(40), default=now)
 
 
 class PrincipalRecord(Base):
