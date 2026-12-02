@@ -132,8 +132,11 @@ func TestMachineMCPExplicitEmployeeTransport(t *testing.T) {
 	for _, tool := range listing.Result.Tools {
 		if tool.Meta["context_id"] == "ctx_machine_wfa" {
 			name = tool.Name
-			if _, ok := tool.InputSchema["properties"].(map[string]any)["employee_id"]; !ok {
-				t.Fatal("missing scoped transport schema")
+			if _, ok := tool.InputSchema["properties"].(map[string]any)["employee_id"]; ok {
+				t.Fatal("transport selector weakened business schema")
+			}
+			if tool.Meta["helio/employee_selection"] == "" {
+				t.Fatal("transport metadata selection not documented")
 			}
 		}
 	}

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { RunsView } from "@/components/shared/runs-view";
+import { RunsView } from "@/components/screens/runs-view";
 export default async function Page({
   searchParams,
 }: {

@@ -418,7 +418,7 @@ def test_clone_retire_and_template_output_type_preserve_governance(client, monke
     assert value["assembly"]["tests"] is None and not value["assembly"]["approvals"]
     assert value["assembly"]["steps"]["describe"]["templateId"] == "ctx_wfa"
     monkeypatch.setattr(
-        "app.api.lifecycle.httpx.post",
+        "app.application.lifecycle.httpx.post",
         lambda *args, **kwargs: httpx.Response(200, json={"status": "retired"}),
     )
     retired = client.post(
@@ -499,6 +499,10 @@ def test_missing_fact_resolution_requires_same_employee_and_notifies_subscriber(
     assert fixed.json()["status"] == "fixed"
     inbox = client.get("/v1/inbox", headers=meera).json()
     assert any(item["title"] == "A missing fact has been fixed" for item in inbox)
+    record("run_meera_missing_again", "E1301", True)
+    with client.app.state.session_factory() as db:
+        actions = {event.action for event in db.scalars(select(AuditEvent))}
+        assert {"exception.created", "exception.resolved", "exception.subscription_notified", "exception.reopened"} <= actions
 
 
 def test_generic_compiler_pins_sources_and_enforces_actual_test_and_live_grants(client):

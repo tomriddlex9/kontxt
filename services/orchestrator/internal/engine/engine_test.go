@@ -201,3 +201,32 @@ func TestCanceledRequestDoesNotProduceBusinessOutcome(t *testing.T) {
 		t.Fatal("canceled request produced a business package")
 	}
 }
+
+func TestPreconditionRuleExceptionPhasesRespectAuthoredOrderWithinPhase(t *testing.T) {
+	e, key := setup(t)
+	m := testutil.Source(t, "ctx_pl_elig")
+	m.ContextID = "ctx_phase_order"
+	m.Rules = []manifest.Rule{
+		{ID: "rule_b", KP: "kp_leave_001", KPVersion: "1.0", Page: 1, Text: "Rule B", Kind: "rule", CEL: "true"},
+		{ID: "exception", KP: "kp_leave_001", KPVersion: "1.0", Page: 1, Text: "Explicit deny predicate", Kind: "exception", Effect: "deny", CEL: "false"},
+		{ID: "pre_b", KP: "kp_leave_001", KPVersion: "1.0", Page: 1, Text: "Precondition B", Kind: "precondition", CEL: "true"},
+		{ID: "rule_a", KP: "kp_leave_001", KPVersion: "1.0", Page: 1, Text: "Rule A", Kind: "rule", CEL: "true"},
+		{ID: "pre_a", KP: "kp_leave_001", KPVersion: "1.0", Page: 1, Text: "Precondition A", Kind: "precondition", CEL: "true"},
+	}
+	m.Execution.Order = []string{"rule_a", "exception", "pre_a", "rule_b", "pre_b"}
+	if err := e.Load(testutil.Sign(t, m, key)); err != nil {
+		t.Fatal(err)
+	}
+	req := request("E1042", 5, 10)
+	delete(req.Inputs, "abroad_days")
+	delete(req.Inputs, "destination")
+	r, err := e.Run(context.Background(), m.ContextID, req, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"pre_a", "pre_b", "rule_a", "rule_b", "exception"} {
+		if r.Rules[i].ID != want {
+			t.Fatal("dependency phases or authored phase order changed", r.Rules)
+		}
+	}
+}

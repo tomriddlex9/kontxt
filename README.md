@@ -37,7 +37,7 @@ make dev
 | `tools`                 | Code generation, local keys/fixture exports, validation and development tools |
 | `docs`                  | Product guides, architecture decisions, implementation status and runbooks    |
 
-Read [the product architecture plan](docs/Helio%20Context%20Layer%20%E2%80%94%20Product,%20UX%20%26%20Architecture%20Plan.md), [the frontend guide](docs/FRONTEND_GUIDE_1.md), and [the local architecture decisions](docs/architecture/decisions.md).
+Read [the product architecture plan](docs/Helio%20Context%20Layer%20%E2%80%94%20Product,%20UX%20%26%20Architecture%20Plan.md), [the frontend guide](docs/FRONTEND_GUIDE_1.md), [the implementation plan](docs/implementation-plan.md), [the local architecture decisions](docs/architecture/decisions.md), and [the requirement completion audit](docs/completion-audit.md).
 
 ## Contracts and checks
 
@@ -58,29 +58,24 @@ After building images, run `node tools/dev/image-scan.mjs`. Its gate blocks fixa
 
 ## Running locally without containers
 
-Keep Postgres, Valkey and Temporal in Compose, and run the application processes on the host. Export the generated `.env` before starting native services:
+Keep Postgres, Valkey and Temporal in Compose, and run the application processes on the host. The native launchers load `.env` and resolve key, dataset and spool paths. Start each long-running command in its own terminal:
 
 ```sh
-set -a
-. ./.env
-set +a
 make migrate
 make seed
-uv run --project services/studio uvicorn app.main:app --port 18000 --no-access-log
+make dev-api
 ```
 
-In another terminal with the same environment:
+In another terminal:
 
 ```sh
-export MANIFEST_DIR="$PWD/.local/manifests" DATA_DIR="$PWD/.local/data" ADDR=:18080
-cd services/orchestrator
-go run ./cmd/orchestrator
+make dev-runtime
 ```
 
-Start the durable worker in another terminal with the same environment:
+Start the durable worker in another terminal:
 
 ```sh
-uv run --project services/studio python -m app.workers.temporal
+make dev-worker
 ```
 
 Then run `make dev`. All fixture data is synthetic. `NEXT_PUBLIC_MOCKS=on` is reserved for explicit frontend development/testing; real service failures never silently produce fixture outcomes.

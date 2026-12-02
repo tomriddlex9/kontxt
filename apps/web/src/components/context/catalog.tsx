@@ -16,9 +16,8 @@ import type { Context } from "@/lib/types";
 import { StatCard } from "@/components/shared/stat-card";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
-import { StatePill } from "@/components/context/state-pill";
-import { DomainTag } from "@/components/shared/domain-tag";
-import { Sparkline } from "@/components/shared/sparkline";
+import { ContextCard } from "./context-card";
+import { SuggestedContextCard } from "./suggested-context-card";
 import { Select } from "@/components/ui/input";
 import { Empty } from "@/components/shared/empty";
 import { CreateContext } from "./create-context";
@@ -134,28 +133,7 @@ export function ContextCatalog({ state }: { state: string }) {
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {suggested.map((d) => (
-              <div
-                key={d.id}
-                className="flex items-start justify-between gap-4 rounded-lg border border-dashed border-info/40 bg-info-wash/40 p-4"
-              >
-                <div className="min-w-0">
-                  <div className="mb-1 flex items-center gap-2">
-                    <DomainTag>{d.domain}</DomainTag>
-                    <span className="text-xs text-ink-2">
-                      {d.suggestedFrom === "handoff"
-                        ? "From a Helio handoff"
-                        : "From a new KP version"}
-                    </span>
-                  </div>
-                  <p className="text-sm font-semibold text-ink">{d.name}</p>
-                  <p className="mt-1 text-[13px] text-ink-2">
-                    {d.suggestedReason}
-                  </p>
-                </div>
-                <Button asChild size="sm" variant="secondary">
-                  <Link href={`/contexts/${d.id}/assemble`}>Review draft</Link>
-                </Button>
-              </div>
+              <SuggestedContextCard key={d.id} context={d} />
             ))}
           </div>
         </section>
@@ -207,46 +185,22 @@ export function ContextCatalog({ state }: { state: string }) {
           <Empty
             title="No Contexts match"
             body="Clear the search or pick another state. New KPs from the egress create suggestions automatically."
+            action={
+              <Button onClick={() => router.replace("/contexts?state=all")}>
+                Clear filters
+              </Button>
+            }
           />
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {list.map((d) => (
-              <Link
+              <ContextCard
                 key={d.id}
-                href={`/contexts/${d.id}`}
-                className="flex min-w-0 flex-col rounded-lg border border-line bg-raised p-4 transition-colors hover:border-line-strong"
-              >
-                <div className="flex items-center justify-between">
-                  <DomainTag>{d.domain}</DomainTag>
-                  <StatePill state={d.state} />
-                </div>
-                <h3 className="mt-3 text-[15px] font-semibold text-ink">
-                  {d.name}
-                </h3>
-                <p className="mt-1 line-clamp-2 text-[13px] text-ink-2">
-                  {d.question}
-                </p>
-                {d.needsAttention && (
-                  <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-2">
-                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                    {d.needsAttention}
-                  </p>
+                context={d}
+                sourceNames={d.pins.map(
+                  (pin) => findKp(pin.kpId)?.name ?? "Unavailable source",
                 )}
-                <div className="mt-auto flex items-end justify-between gap-3 pt-4">
-                  <div className="min-w-0 flex-1 text-xs text-ink-2">
-                    <div>{d.owner}</div>
-                    <div>
-                      Uses {d.pins.length}{" "}
-                      {d.pins.length === 1 ? "policy" : "policies"} and{" "}
-                      {d.dataProducts.length} data products
-                    </div>
-                    <div className="mt-0.5 truncate">
-                      {d.pins.map((p) => findKp(p.kpId)?.name).join(", ")}
-                    </div>
-                  </div>
-                  <Sparkline values={d.answers7d} />
-                </div>
-              </Link>
+              />
             ))}
           </div>
         )}

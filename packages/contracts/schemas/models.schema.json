@@ -667,7 +667,8 @@
         "ok",
         "warn",
         "fail",
-        "skip"
+        "skip",
+        "error"
       ]
     },
     "TraceStep": {
@@ -1053,6 +1054,10 @@
                   "allow",
                   "deny"
                 ]
+              },
+              "kp_version": {
+                "type": "string",
+                "minLength": 1
               }
             },
             "required": [
@@ -1307,6 +1312,9 @@
             "changed",
             "rejected"
           ]
+        },
+        "amendment": {
+          "$ref": "#/$defs/ProposalChange"
         }
       },
       "required": [
@@ -1620,31 +1628,7 @@
             "access": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "data_product": {
-                    "type": "string"
-                  },
-                  "mode": {
-                    "type": "string",
-                    "enum": [
-                      "live",
-                      "test"
-                    ]
-                  },
-                  "fields": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "required": [
-                  "data_product",
-                  "mode",
-                  "fields"
-                ],
-                "additionalProperties": false
+                "$ref": "#/$defs/ManifestAccessGrant"
               }
             }
           },
@@ -3659,6 +3643,224 @@
         "id",
         "name",
         "version"
+      ],
+      "additionalProperties": false
+    },
+    "ProposalChange": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "step": {
+          "type": "string",
+          "enum": [
+            "describe",
+            "knowledge",
+            "data",
+            "logic",
+            "test",
+            "publish"
+          ]
+        },
+        "patch": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "revision",
+        "step",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
+    "MappingSampleRequest": {
+      "type": "object",
+      "properties": {
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "target": {
+          "$ref": "#/$defs/MappingTarget"
+        },
+        "input": {}
+      },
+      "required": [
+        "employeeId",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "MappingSampleExecution": {
+      "type": "object",
+      "properties": {
+        "employee_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        },
+        "actor": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "employee_id": {
+              "type": "string"
+            },
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "domains": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Domain"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "roles",
+            "domains"
+          ],
+          "additionalProperties": false
+        },
+        "binding": {
+          "$ref": "#/$defs/ManifestBinding"
+        },
+        "access": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ManifestAccessGrant"
+          }
+        },
+        "input": {}
+      },
+      "required": [
+        "employee_id",
+        "domain",
+        "actor",
+        "binding",
+        "access"
+      ],
+      "additionalProperties": false
+    },
+    "MappingSampleValue": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "value": {},
+        "masked": {
+          "type": "boolean"
+        },
+        "asOf": {
+          "type": "string"
+        },
+        "cached": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "missing",
+            "source_unavailable",
+            "invalid_input"
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "available",
+        "value",
+        "masked",
+        "cached"
+      ],
+      "additionalProperties": false
+    },
+    "MappingSampleResult": {
+      "type": "object",
+      "properties": {
+        "termId": {
+          "type": "string"
+        },
+        "employeeId": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "value": {},
+        "masked": {
+          "type": "boolean"
+        },
+        "asOf": {
+          "type": "string"
+        },
+        "cached": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "missing",
+            "source_unavailable",
+            "invalid_input"
+          ]
+        }
+      },
+      "required": [
+        "termId",
+        "employeeId",
+        "source",
+        "available",
+        "value",
+        "masked",
+        "cached"
+      ],
+      "additionalProperties": false
+    },
+    "ManifestAccessGrant": {
+      "type": "object",
+      "properties": {
+        "data_product": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "test"
+          ]
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "data_product",
+        "mode",
+        "fields"
       ],
       "additionalProperties": false
     }

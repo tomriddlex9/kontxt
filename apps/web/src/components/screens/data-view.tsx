@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { toast } from "sonner";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useWorkspace, useRefreshWorkspace } from "@/lib/hooks/use-workspace";
@@ -16,14 +17,14 @@ import {
   GlossaryWriteSchema,
 } from "@/lib/contracts/schemas";
 import { useUi } from "@/lib/store";
-import { PageHeader } from "./page-header";
-import { ErrorState } from "./error-state";
-import { EngineerOnly } from "./engineer";
+import { PageHeader } from "@/components/shared/page-header";
+import { ErrorState } from "@/components/shared/error-state";
+import { EngineerOnly } from "@/components/shared/engineer";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Panel, PanelHeader } from "@/components/shared/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Empty } from "./empty";
+import { Empty } from "@/components/shared/empty";
 import { MappingCanvas } from "@/components/mapping/canvas";
 import { ContractEditor } from "@/components/assembly/contract-editor";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -58,7 +59,12 @@ export function DataView({ tab }: { tab: string }) {
         method: exists ? "PUT" : "POST",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
+      toast.success(
+        variables.path.includes("data-products")
+          ? "Data product metadata saved"
+          : "Business term saved",
+      );
       setProduct(undefined);
       setTerm(undefined);
       void refresh();
@@ -90,6 +96,7 @@ export function DataView({ tab }: { tab: string }) {
         });
       }
     },
+    onSuccess: () => toast.success("Mappings saved"),
     onSettled: () => void refresh(),
   });
   const createProduct = () =>
@@ -414,6 +421,15 @@ export function DataView({ tab }: { tab: string }) {
             <Empty
               title="No data products"
               body="Configured data products will appear here."
+              action={
+                canEdit ? (
+                  <Button onClick={createProduct}>Create data product</Button>
+                ) : (
+                  <Button asChild>
+                    <Link href="/contexts">Review Contexts</Link>
+                  </Button>
+                )
+              }
             />
           )}
         </TabsContent>

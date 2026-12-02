@@ -56,7 +56,7 @@ def health_metrics(db, *, clock=None, limit=5000):
             key = (step["n"], step["label"], step["req"])
             entry = steps.setdefault(key, {"latencies": [], "errorCount": 0, "warningCount": 0})
             entry["latencies"].append(step["ms"])
-            entry["errorCount"] += step["status"] == "fail"
+            entry["errorCount"] += step["status"] in {"error", "fail"}
             entry["warningCount"] += step["status"] == "warn"
         for fact in package["facts"]:
             as_of = timestamp(fact["as_of"])

@@ -178,6 +178,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from app.api.contexts import install_contexts_routes
 
     install_contexts_routes(app, settings, get_db, get_user, internal)
+    from app.api.mapping_samples import install_mapping_sample_routes
+    install_mapping_sample_routes(app, settings, get_db, get_user)
     from app.api.bootstrap import install_bootstrap_routes
 
     install_bootstrap_routes(app, settings, get_db, get_user, internal)

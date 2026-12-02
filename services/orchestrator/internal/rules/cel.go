@@ -8,6 +8,8 @@ import (
 	"reflect"
 
 	"github.com/google/cel-go/cel"
+	"github.com/google/cel-go/common/ast"
+	"github.com/google/cel-go/ext"
 )
 
 type celCompiler struct{ env *cel.Env }
@@ -25,6 +27,11 @@ func NewCompiler() (Compiler, error) {
 		cel.Variable("request", cel.MapType(cel.StringType, cel.DynType)),
 		cel.Variable("remote", cel.MapType(cel.StringType, cel.DynType)),
 		cel.Variable("device", cel.MapType(cel.StringType, cel.DynType)),
+		ext.Math(),
+		// Source policies use min/max. Expand binary aliases into the pinned
+		// official math library's checked numeric overloads, preserving numeric
+		// types and its exact mixed int/uint/double comparison semantics.
+		cel.Macros(cel.GlobalMacro("min", 2, mathAlias("math.@min")), cel.GlobalMacro("max", 2, mathAlias("math.@max"))),
 		cel.CrossTypeNumericComparisons(true),
 	)
 	if err != nil {
@@ -136,4 +143,10 @@ func expressionAccesses(root *exprpb.Expr) []string {
 	}
 	walk(root)
 	return out
+}
+
+func mathAlias(function string) cel.MacroFactory {
+	return func(factory cel.MacroExprFactory, _ ast.Expr, args []ast.Expr) (ast.Expr, *cel.Error) {
+		return factory.NewCall(function, args...), nil
+	}
 }

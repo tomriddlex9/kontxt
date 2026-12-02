@@ -10,13 +10,16 @@ var ErrForbidden = errors.New("context access denied")
 var ErrRetired = errors.New("Context is retired")
 
 type Request struct {
-	EmployeeID string         `json:"employee_id"`
-	Inputs     map[string]any `json:"inputs"`
-	Mode       string         `json:"mode,omitempty"`
-	Version    string         `json:"version,omitempty"`
-	Today      string         `json:"today,omitempty"`
+	QuestionRead   bool           `json:"-"`
+	QuestionReadMS float64        `json:"-"`
+	EmployeeID     string         `json:"employee_id"`
+	Inputs         map[string]any `json:"inputs"`
+	Mode           string         `json:"mode,omitempty"`
+	Version        string         `json:"version,omitempty"`
+	Today          string         `json:"today,omitempty"`
 }
 type RuleResult struct {
+	KPVersion    string   `json:"kp_version,omitempty"`
 	SourceRuleID string   `json:"source_rule_id,omitempty"`
 	OverriddenBy []string `json:"overridden_by,omitempty"`
 	Kind         string   `json:"kind,omitempty"`

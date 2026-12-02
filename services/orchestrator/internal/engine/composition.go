@@ -2,8 +2,10 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
+	"math/big"
 )
 
 func appendCitation(xs []Citation, c Citation) []Citation {
@@ -13,16 +15,6 @@ func appendCitation(xs []Citation, c Citation) []Citation {
 		}
 	}
 	return append(xs, c)
-}
-func filterInputs(inputs map[string]any, schema map[string]any) map[string]any {
-	properties, _ := schema["properties"].(map[string]any)
-	out := map[string]any{}
-	for k, v := range inputs {
-		if _, ok := properties[k]; ok {
-			out[k] = v
-		}
-	}
-	return out
 }
 func mergeChild(parent, child *Result) {
 	if child.Outcome.Type != "eligibility" {
@@ -75,9 +67,39 @@ func mergeChild(parent, child *Result) {
 		parent.Citations = appendCitation(parent.Citations, c)
 	}
 }
+
+var ErrNumericPrecision = errors.New("Numeric output cannot be represented exactly by the JSON/Protobuf number contract; use a supported numeric range")
+
+func exactlyRepresentedInteger(value any) bool {
+	original, err := json.Marshal(value)
+	if err != nil {
+		return false
+	}
+	source, ok := new(big.Rat).SetString(string(original))
+	if !ok {
+		return false
+	}
+	var f float64
+	if json.Unmarshal(original, &f) != nil {
+		return false
+	}
+	wire, err := json.Marshal(f)
+	if err != nil {
+		return false
+	}
+	roundtrip, ok := new(big.Rat).SetString(string(wire))
+	return ok && source.Cmp(roundtrip) == 0
+}
 func normalizeOutput(kind string, value any) (any, error) {
 	switch kind {
 	case "value":
+		switch value.(type) {
+		case int, int64, uint, uint64:
+			if !exactlyRepresentedInteger(value) {
+				return nil, ErrNumericPrecision
+			}
+			return value, nil
+		}
 		if f, ok := number(value); ok && !math.IsInf(f, 0) && !math.IsNaN(f) {
 			return f, nil
 		}

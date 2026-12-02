@@ -176,6 +176,8 @@ export function KnowledgeStep({
                 return (
                   <li
                     key={r.id}
+                    tabIndex={-1}
+                    data-readiness-target={`rule:${p.kpId}:${r.id}`}
                     className="grid gap-3 px-4 py-4 sm:grid-cols-[80px_1fr_auto]"
                   >
                     <div className="flex items-start gap-2 sm:flex-col">

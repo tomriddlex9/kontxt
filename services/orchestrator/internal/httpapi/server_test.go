@@ -36,7 +36,18 @@ func fixtureService(t *testing.T) (*Server, ed25519.PrivateKey) {
 			t.Fatal(err)
 		}
 	}
-	return &Server{E: e, Log: slog.New(slog.NewJSONHandler(io.Discard, nil)), AccessKey: pub, InternalToken: strings.Repeat("x", 32)}, key
+	server := &Server{E: e, Log: slog.New(slog.NewJSONHandler(io.Discard, nil)), AccessKey: pub, InternalToken: strings.Repeat("x", 32)}
+	// Transport tests exercise the same durable acceptance boundary as the app.
+	store, err := delivery.Open(t.TempDir(), make([]byte, 32), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := newRecorder("http://studio.test", server.InternalToken, server.Log, &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader("{}")), Header: make(http.Header)}, nil
+	})}, store)
+	t.Cleanup(func() { recorder.Close(context.Background()) })
+	server.Recorder = recorder
+	return server, key
 }
 func fixtureServer(t *testing.T) (http.Handler, ed25519.PrivateKey) {
 	server, key := fixtureService(t)
@@ -111,7 +122,7 @@ func TestMCPDiscoveryAndCall(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "work_from_abroad_after_leave") {
 		t.Fatal(w.Body.String())
 	}
-	w = requestHTTP(h, "/mcp", token, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": map[string]any{"name": "work_from_abroad_after_leave", "arguments": map[string]any{"days": 5, "start_date": "2026-12-14", "abroad_days": 10, "destination": "Dubai"}}})
+	w = requestHTTP(h, "/mcp", token, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": map[string]any{"name": "work_from_abroad_after_leave", "arguments": map[string]any{"days": 5, "start_date": time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02"), "abroad_days": 10, "destination": "Dubai"}}})
 	if !strings.Contains(w.Body.String(), "yes_with_conditions") {
 		t.Fatal(w.Body.String())
 	}
@@ -260,7 +271,7 @@ func TestMCPDuplicateNamesNeverChooseArbitraryContext(t *testing.T) {
 		}
 		seen[tool.Name] = true
 	}
-	w = requestHTTP(h, "/mcp", token, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": map[string]any{"name": "work_from_abroad_after_leave", "arguments": map[string]any{"days": 5, "start_date": "2026-12-14", "abroad_days": 10, "destination": "Dubai"}}})
+	w = requestHTTP(h, "/mcp", token, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": map[string]any{"name": "work_from_abroad_after_leave", "arguments": map[string]any{"days": 5, "start_date": time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02"), "abroad_days": 10, "destination": "Dubai"}}})
 	if !strings.Contains(w.Body.String(), "Unknown or unauthorized") {
 		t.Fatal("duplicate human names picked an arbitrary Context")
 	}
@@ -287,5 +298,36 @@ func TestSelectedCloneQuestionUsesPublishedInputSchema(t *testing.T) {
 	}
 	if result.Context.ID != m.ContextID || result.Inputs["abroad_days"] != float64(10) || result.Inputs["destination"] != "Dubai" || result.Outcome.Value != "yes_with_conditions" {
 		t.Fatalf("clone lost required question fields: %+v", result)
+	}
+}
+
+func TestAskTraceRecordsReaderAndStructuredInputsSkipIt(t *testing.T) {
+	s, key := fixtureService(t)
+	h := s.Routes()
+	token := accessToken(t, key)
+	date := time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")
+	for _, structured := range []bool{false, true} {
+		a := AskRequest{ContextID: "ctx_wfa", Question: "Can Priya take 5 days leave from " + date + " then work from Dubai for 10 days?"}
+		if structured {
+			a.Inputs = map[string]any{"days": 5., "start_date": date, "abroad_days": 10., "destination": "Dubai"}
+		}
+		w := requestHTTP(h, "/v1/ask", token, a)
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		var r engine.Result
+		if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		want := "ok"
+		if structured {
+			want = "skip"
+		}
+		if r.Steps[1].Status != want || r.Steps[1].Ms < 0 {
+			t.Fatal("reader trace was misleading", r.Steps[1])
+		}
+		if !structured && r.Steps[1].Ms == 0 {
+			t.Fatal("reader duration not measured")
+		}
 	}
 }

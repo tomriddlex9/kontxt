@@ -10,13 +10,14 @@ import type {
   ExceptionCase,
   AppUser,
 } from "@/lib/contracts/models";
-import { PageHeader } from "./page-header";
-import { ErrorState } from "./error-state";
+import { PageHeader } from "@/components/shared/page-header";
+import { ErrorState } from "@/components/shared/error-state";
+import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { OutcomePill } from "./outcome-pill";
+import { OutcomePill } from "@/components/shared/outcome-pill";
 import { ExceptionPanel } from "@/components/runs/exception-panel";
-import { Empty } from "./empty";
+import { Empty } from "@/components/shared/empty";
 export function RunsView({
   initialOutcomeValue,
 }: {
@@ -150,6 +151,21 @@ export function RunsView({
           <Empty
             title="No runs match"
             body="Saved runs will appear here. Clear filters or ask a question."
+            action={
+              <Button asChild>
+                <Link
+                  href={
+                    outcome !== "all" || mode !== "all" || context !== "all"
+                      ? "/runs"
+                      : "/ask"
+                  }
+                >
+                  {outcome !== "all" || mode !== "all" || context !== "all"
+                    ? "Clear filters"
+                    : "Ask a question"}
+                </Link>
+              </Button>
+            }
           />
         ) : (
           <div className="overflow-auto rounded-lg border border-line bg-raised">
@@ -203,6 +219,7 @@ export function RunsView({
           {agents.isPending ? (
             <div
               className="h-40 animate-pulse rounded bg-sunken"
+              role="status"
               aria-label="Loading agent runs"
             />
           ) : agents.data?.length ? (
@@ -251,6 +268,7 @@ export function RunsView({
           ) : egress.isPending ? (
             <div
               className="h-40 animate-pulse rounded bg-sunken"
+              role="status"
               aria-label="Loading egress events"
             />
           ) : egress.data?.length ? (

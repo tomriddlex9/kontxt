@@ -52,6 +52,12 @@ When upgrading an older runtime that held dynamic publications only in memory, s
 
 Run `make restore-check` to create a disposable restore database, verify credentials, audit hashes and saved package identities, then remove only that temporary database. The active database is never replaced. Run `uv run --project services/studio python tools/dev/load-check.py` for a bounded synthetic latency check; request count and concurrency have explicit limits.
 
+`make test-studio-postgres` runs the Studio suite including the two real PostgreSQL event-loop contention regressions. Those tests create and drop UUID schemas in the configured local database and briefly hold its audit advisory lock; run them outside a concurrent acceptance/load test. The default suite skips those two cases when no explicit test database URL is configured. CI provisions an isolated PostgreSQL service and runs them.
+
+`tools/dev/output-check.py` governs, tests and publishes three labelled synthetic Contexts for value, classification and checklist results. It writes only control identifiers to `.local/output-check.json`. The signed handoff helper `node tools/dev/prepare-suggested.mjs` creates a fresh unreviewed Suggested Context and restores the prior agent/egress settings afterwards. For browser acceptance, pass the reported Context ID as `E2E_SUGGESTED_CONTEXT_ID`.
+
+For a coordinated retirement outage drill, first run the output check and stop only this project's local Go runtime. Run `uv run --project services/studio python tools/dev/retirement-check.py queue`, restart Go, then run the same command with `verify`. The helper accepts only its recorded labelled synthetic value Context. Verification polls Temporal and stored metadata, checks retirement-specific execution denial and exactly-once audit, and never retries the retirement API. Keep other runtime browser/load probes stopped during the drill. The control file prevents accidental duplicate queueing.
+
 ## Source failures, event lag and rollback
 
 A missing fact is a recorded outcome with an owner. A connector timeout/error is a separate failure. Follow the trace and source status, repair the source, then run a new answer; resolve an exception only with newer evidence for the same employee and Context. The saved historical package remains unchanged.

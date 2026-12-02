@@ -4,14 +4,17 @@ import json
 
 from sqlalchemy import select, text
 
-from app.auth import can_manage
-from app.db import AgentEvent, ContextRecord, User
+from app.auth import bearer, can_manage, digest
+from app.db import AgentEvent, ContextRecord, LoginSession, User, now
 
 
-def page(factory, run_id, cursor, user_id):
+def page(factory, run_id, cursor, user_id, session_hash):
     with factory() as db:
+        session = db.get(LoginSession,session_hash)
+        if not session or session.user_id != user_id or session.expires_at <= now():
+            return [], True
         user = db.get(User, user_id)
-        if not user or not user.active:
+        if not user or not user.active or user.must_change_password:
             return [], True
         db.info["identity"] = {"app.user_id": user.id, "app.domains": ",".join(user.domains),
                                "app.is_admin": str("admin" in user.roles).lower()}
@@ -33,9 +36,10 @@ def page(factory, run_id, cursor, user_id):
 
 
 async def events(factory, request, run_id, cursor, user_id):
+    session_hash = digest(bearer(request))
     idle = 0
     while not await request.is_disconnected():
-        payloads, finished = await asyncio.to_thread(page, factory, run_id, cursor, user_id)
+        payloads, finished = await asyncio.to_thread(page, factory, run_id, cursor, user_id, session_hash)
         for event_id,kind,payload in payloads:
             cursor = event_id
             yield f"id: {event_id}\nevent: {kind}\ndata: {json.dumps(payload)}\n\n"

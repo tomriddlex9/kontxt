@@ -11,14 +11,13 @@ import (
 // them. Missing facts remain unknown, and any explicit deny dominates allows.
 func evaluateRules(ctx context.Context, p *Plan, vars rules.Vars, result *Result) (bool, error) {
 	order := []int{}
-	for _, i := range p.order {
-		if p.M.Rules[i].Kind != "exception" {
-			order = append(order, i)
-		}
-	}
-	for _, i := range p.order {
-		if p.M.Rules[i].Kind == "exception" {
-			order = append(order, i)
+	// The signed order is preserved within each dependency phase. Preconditions
+	// must run before ordinary rules, and explicit exceptions run last.
+	for _, kind := range []string{"precondition", "rule", "exception"} {
+		for _, i := range p.order {
+			if p.M.Rules[i].Kind == kind {
+				order = append(order, i)
+			}
 		}
 	}
 	failures := map[string]bool{}
@@ -64,7 +63,7 @@ func evaluateRules(ctx context.Context, p *Plan, vars rules.Vars, result *Result
 			}
 		}
 		indexes[r.ID] = len(result.Rules)
-		result.Rules = append(result.Rules, RuleResult{ID: r.ID, KP: r.KP + "@" + r.KPVersion, Text: r.Text, Page: r.Page, Status: status, SourceRuleID: r.SourceRuleID, Kind: r.Kind, Effect: r.Effect})
+		result.Rules = append(result.Rules, RuleResult{ID: r.ID, KP: r.KP, KPVersion: r.KPVersion, Text: r.Text, Page: r.Page, Status: status, SourceRuleID: r.SourceRuleID, Kind: r.Kind, Effect: r.Effect})
 		result.Citations = appendCitation(result.Citations, Citation{r.KP, r.KPVersion, r.Page})
 	}
 	return denied || len(failures) > 0, nil

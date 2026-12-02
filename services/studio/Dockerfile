@@ -22,6 +22,8 @@ RUN /opt/venv/bin/python -c "import importlib.metadata as m,pathlib,hashlib,toml
 COPY services/studio/app ./app
 COPY packages/contracts /workspace/packages/contracts
 COPY db /workspace/db
+COPY services/orchestrator/manifests /workspace/services/orchestrator/manifests
+RUN python -c "from pathlib import Path; import json; p=Path('/workspace/services/orchestrator/manifests'); [json.loads((p / (name + '.source.json')).read_text()) for name in ('ctx_wfa', 'ctx_pl_elig')]"
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

@@ -82,7 +82,7 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 		nextPath[k] = v
 	}
 	nextPath[m.ContextID+"@"+m.Version] = true
-	if err := validateInputs(req.Inputs, m.Intent.InputSchema); err != nil {
+	if err := p.inputs.Validate(req.Inputs); err != nil {
 		return nil, err
 	}
 	today := e.clock().UTC().Format("2006-01-02")
@@ -131,13 +131,24 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 		res.TraceID = span.SpanContext().TraceID().String()
 	}
 	mark := func(n int, label string, r int, since time.Time, status, detail string) {
-		_, child := tracer.Start(ctx, label, trace.WithTimestamp(since), trace.WithAttributes(attribute.Int("requirement", r), attribute.Int("step", n), attribute.String("status", status)))
+		ms := float64(time.Since(since).Nanoseconds()) / 1e6
+		// Question parsing runs in the transport use case before Engine.Run.
+		// Preserve that measured duration without inventing span timestamps.
+		if n == 2 && req.QuestionRead {
+			ms = req.QuestionReadMS
+		}
+		_, child := tracer.Start(ctx, label, trace.WithTimestamp(since), trace.WithAttributes(attribute.Int("requirement", r), attribute.Int("step", n), attribute.String("status", status), attribute.Float64("step.duration_ms", ms)))
 		child.End(trace.WithTimestamp(time.Now()))
-		res.Steps = append(res.Steps, Step{n, label, r, float64(time.Since(since).Microseconds()) / 1000, status, detail})
+		res.Steps = append(res.Steps, Step{n, label, r, ms, status, detail})
 	}
 	mark(1, "Resolve Manifest version", 1, start, "ok", m.ContextID+"@"+m.Version+", signature verified")
-	mark(2, "Read question", 2, time.Now(), "skip", "Validated structured inputs supplied")
-	mark(3, "Plan approved rule order", 6, time.Now(), "ok", fmt.Sprintf("%d approved rules; normal rules before explicit exception predicates", len(p.order)))
+	readStatus, readDetail := "skip", "Validated structured inputs supplied"
+	if req.QuestionRead {
+		readStatus = "ok"
+		readDetail = "Bounded local reader ran before evaluation; measured parser duration, inputs checked against the cached Manifest schema"
+	}
+	mark(2, "Read question", 2, time.Now(), readStatus, readDetail)
+	mark(3, "Plan approved rule order", 6, time.Now(), "ok", fmt.Sprintf("%d approved rules; preconditions, rules, then explicit exception predicates", len(p.order)))
 	mark(4, "Load pinned rules", 3, time.Now(), "ok", "Programs compiled before requests")
 	fields := requiredFields(m)
 	tf := time.Now()
@@ -169,7 +180,12 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 	missing = append(missing, linkMissing...)
 	res.Missing = missing
 	res.Facts = facts
-	mark(6, "Join fixture records", 5, tj, "ok", "Sources keyed by employee_id; fixture evaluation date "+today)
+	joinStatus, joinDetail := "ok", "Authorized records linked on the declared keys; fixture evaluation date "+today
+	if len(linkMissing) > 0 {
+		joinStatus = "warn"
+		joinDetail = "A declared record link is missing or mismatched; unavailable records were excluded"
+	}
+	mark(6, "Join fixture records", 5, tj, joinStatus, joinDetail)
 	te := time.Now()
 	failed, err := evaluateRules(ctx, p, vars, res)
 	if err != nil {
@@ -220,6 +236,8 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 			continue
 		}
 		childReq := req
+		childReq.QuestionRead = false
+		childReq.QuestionReadMS = 0
 		childReq.Version = chain.Version
 		childPlan, err := e.resolve(chain.ContextID, childReq, principal)
 		if err != nil {
@@ -228,7 +246,13 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 			chainStatus = "warn"
 			continue
 		}
-		childReq.Inputs = filterInputs(req.Inputs, childPlan.M.Intent.InputSchema)
+		boundFields := []string{}
+		for _, binding := range childPlan.M.Bindings {
+			if binding.Source == "question" {
+				boundFields = append(boundFields, binding.Field)
+			}
+		}
+		childReq.Inputs = childPlan.inputs.Project(req.Inputs, boundFields)
 		child, err := e.run(ctx, chain.ContextID, childReq, principal, depth+1, nextPath)
 		if err != nil {
 			res.Missing = append(res.Missing, Missing{"Chained Context " + chain.ContextID + " could not run", "Context owner"})

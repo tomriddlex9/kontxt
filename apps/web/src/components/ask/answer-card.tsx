@@ -5,10 +5,13 @@ import { api, json } from "@/lib/api/client";
 import type { ContextPackage, OutcomeValue } from "@/lib/contracts/models";
 import { Button } from "@/components/ui/button";
 import { OutcomePill } from "@/components/shared/outcome-pill";
-import { Trace } from "@/components/shared/trace";
+import { TraceTimeline } from "@/components/trace/trace-timeline";
 import { EngineerOnly } from "@/components/shared/engineer";
 import { ErrorState } from "@/components/shared/error-state";
-import { formatDate } from "@/lib/format";
+import { RuleResultList } from "@/components/trace/rule-result-list";
+import { CitationProof } from "@/components/trace/citation-proof";
+import { policyReference, type PolicyName } from "@/lib/policy-reference";
+import { FactsTable } from "@/components/trace/facts-table";
 const labels: Record<OutcomeValue, string> = {
   yes: "Yes",
   yes_with_conditions: "Yes, with conditions",
@@ -18,9 +21,13 @@ const labels: Record<OutcomeValue, string> = {
 export function AnswerCard({
   pkg,
   expanded = false,
+  knowledgeProducts = [],
+  canOpenKnowledge = false,
 }: {
   pkg: ContextPackage;
   expanded?: boolean;
+  knowledgeProducts?: PolicyName[];
+  canOpenKnowledge?: boolean;
 }) {
   const [reason, setReason] = useState("");
   const [feedback, setFeedback] = useState(false);
@@ -166,72 +173,62 @@ export function AnswerCard({
         <summary className="cursor-pointer text-sm font-medium">
           Why this answer?
         </summary>
-        <ul className="mt-4 divide-y divide-line">
-          {pkg.rules.map((r) => (
-            <li key={`${r.kp}:${r.id}`} className="py-3 text-sm">
-              <p>
-                {r.kind === "exception" && (
-                  <span className="mr-2 font-medium">Exception</span>
-                )}
-                {r.text}
-              </p>
-              {r.effect && (
-                <p className="mt-1 text-xs text-ink-2">
-                  Effect:{" "}
-                  {r.effect === "allow"
-                    ? "Allows the request"
-                    : "Denies the request"}
-                </p>
-              )}
-              {!!r.overridden_by?.length && (
-                <p className="mt-1 text-xs text-ink-2">
-                  An applied exception overrides this rule.
-                </p>
-              )}
-              <p className="mt-1 text-xs text-ink-2">
-                {r.status.replaceAll("_", " ")} · {r.kp} · page {r.page}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <RuleResultList
+          rules={pkg.rules}
+          knowledgeProducts={knowledgeProducts}
+          citations={pkg.citations}
+          canOpenKnowledge={canOpenKnowledge}
+        />
         <h3 className="mt-4 text-sm font-semibold">Sources</h3>
         <ul className="mt-2 space-y-1 text-xs text-ink-2">
-          {pkg.citations.map((c, i) => (
-            <li key={i}>
-              {c.kp} v{c.version} · page {c.page}
-            </li>
-          ))}
+          {pkg.citations.map((c, i) => {
+            const source = policyReference(c.kp, c.version, knowledgeProducts);
+            return (
+              <li key={i}>
+                {source.id && canOpenKnowledge ? (
+                  <Link
+                    className="underline"
+                    href={`/knowledge/${encodeURIComponent(source.id)}?v=${encodeURIComponent(c.version)}&tab=rules`}
+                  >
+                    {source.name} v{c.version} · page {c.page}
+                  </Link>
+                ) : (
+                  <span>
+                    {source.name} v{c.version} · page {c.page}
+                  </span>
+                )}
+                {!canOpenKnowledge && (
+                  <div className="mt-1">
+                    <CitationProof
+                      label="View citation"
+                      source={`${source.name} v${c.version} · page ${c.page}`}
+                      citations={[c]}
+                      rules={pkg.rules.filter((rule) => {
+                        const ref = policyReference(
+                          rule.kp,
+                          rule.kp_version,
+                          knowledgeProducts,
+                        );
+                        return (
+                          (ref.id && source.id
+                            ? ref.id === source.id
+                            : rule.kp === c.kp) &&
+                          ref.version === c.version &&
+                          rule.page === c.page
+                        );
+                      })}
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </details>
       {expanded && (
         <section className="border-t border-line p-5">
           <h3 className="text-sm font-semibold">Facts used</h3>
-          <div className="mt-3 overflow-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr>
-                  <th className="p-2">Fact</th>
-                  <th className="p-2">Value</th>
-                  <th className="p-2">Source and freshness</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pkg.facts.map((f) => (
-                  <tr key={f.term} className="border-t border-line">
-                    <td className="p-2">{f.term}</td>
-                    <td className="p-2">
-                      {String(f.value ?? "Missing")}{" "}
-                      {f.value != null ? f.unit : ""}
-                    </td>
-                    <td className="p-2">
-                      {f.source} · {formatDate(f.as_of)}{" "}
-                      {f.cached ? "(cached)" : ""}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <FactsTable facts={pkg.facts} />
         </section>
       )}
       <details open={expanded} className="border-t border-line p-5">
@@ -239,7 +236,7 @@ export function AnswerCard({
           Technical trace
         </summary>
         <div className="mt-4">
-          <Trace steps={pkg.steps} animate={!expanded} />
+          <TraceTimeline steps={pkg.steps} animate={!expanded} />
         </div>
         <Link
           href={`/contexts/${pkg.context.id}/runs/${pkg.run_id}`}

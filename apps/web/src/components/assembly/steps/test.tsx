@@ -20,6 +20,7 @@ export function TestStep({
   results,
   running,
   jobStatus,
+  editingOnly = false,
   onRun,
   onSave,
 }: {
@@ -28,6 +29,7 @@ export function TestStep({
   results: AssemblyState["tests"];
   running: boolean;
   jobStatus?: import("@/lib/hooks/use-agent-run").AgentStreamStatus;
+  editingOnly?: boolean;
   onRun: () => void;
   onSave: (examples: Example[]) => void;
 }) {
@@ -64,9 +66,11 @@ export function TestStep({
           title="Examples"
           description="Expected outcomes are authored by people. Run them through the same rules and test data used by the Orchestrator."
           actions={
-            <Button onClick={onRun} disabled={running}>
-              {running ? "Running…" : "Run examples"}
-            </Button>
+            !editingOnly && (
+              <Button onClick={onRun} disabled={running}>
+                {running ? "Running…" : "Run examples"}
+              </Button>
+            )
           }
         />
         <div className="space-y-3 p-4">
@@ -252,98 +256,100 @@ export function TestStep({
           </EngineerOnly>
         </div>
       </Panel>
-      <Panel>
-        <PanelHeader title="Recorded test results" />
-        {!results ? (
-          <p className="p-4 text-sm text-ink-2">
-            Examples have not been run for this exact working artifact.
-          </p>
-        ) : (
-          <>
-            <div className="border-b border-line p-4">
-              <Badge tone={results.pass === results.total ? "brand" : "bad"}>
-                {results.pass}/{results.total} pass
-              </Badge>
-              <p className="mt-2 text-xs text-ink-2">
-                Coverage:{" "}
-                {results.coverage.complete
-                  ? "Complete"
-                  : "Incomplete; add examples before publishing"}
-              </p>
-              <details className="mt-3">
-                <summary className="cursor-pointer text-xs">
-                  Rule and outcome coverage
-                </summary>
-                <ul className="mt-2 space-y-1 text-xs text-ink-2">
-                  {Object.entries(results.coverage.rules).map(
-                    ([rule, statuses]) => (
-                      <li key={rule}>
-                        {rule}: {statuses.join(", ")}
-                      </li>
-                    ),
-                  )}
-                  {Object.entries(results.coverage.outcomes).map(
-                    ([outcome, count]) => (
-                      <li key={outcome}>
-                        {outcome}: {count} examples
-                      </li>
-                    ),
-                  )}
-                </ul>
-              </details>
-            </div>
-            <div className="overflow-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr>
-                    <th className="p-3">Example</th>
-                    <th className="p-3">Expected</th>
-                    <th className="p-3">Actual</th>
-                    <th className="p-3">Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {results.results.map((row) => (
-                    <tr className="border-t border-line" key={row.id}>
-                      <td className="p-3">
-                        {row.label}
-                        <p className="text-xs text-ink-2">{row.headline}</p>
-                      </td>
-                      <td className="p-3">
-                        <OutcomePill
-                          outcome={row.expected}
-                          status={row.expectedStatus}
-                        />
-                        {row.expectedUnit && (
-                          <p className="mt-1 text-xs text-ink-2">
-                            Unit: {row.expectedUnit}
-                          </p>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        <OutcomePill
-                          outcome={row.actual}
-                          status={row.actualStatus}
-                        />
-                        {row.actualUnit && (
-                          <p className="mt-1 text-xs text-ink-2">
-                            Unit: {row.actualUnit}
-                          </p>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        <Badge tone={row.pass ? "brand" : "bad"}>
-                          {row.pass ? "Pass" : "Fail"}
-                        </Badge>
-                      </td>
+      {!editingOnly && (
+        <Panel>
+          <PanelHeader title="Recorded test results" />
+          {!results ? (
+            <p className="p-4 text-sm text-ink-2">
+              Examples have not been run for this exact working artifact.
+            </p>
+          ) : (
+            <>
+              <div className="border-b border-line p-4">
+                <Badge tone={results.pass === results.total ? "brand" : "bad"}>
+                  {results.pass}/{results.total} pass
+                </Badge>
+                <p className="mt-2 text-xs text-ink-2">
+                  Coverage:{" "}
+                  {results.coverage.complete
+                    ? "Complete"
+                    : "Incomplete; add examples before publishing"}
+                </p>
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-xs">
+                    Rule and outcome coverage
+                  </summary>
+                  <ul className="mt-2 space-y-1 text-xs text-ink-2">
+                    {Object.entries(results.coverage.rules).map(
+                      ([rule, statuses]) => (
+                        <li key={rule}>
+                          {rule}: {statuses.join(", ")}
+                        </li>
+                      ),
+                    )}
+                    {Object.entries(results.coverage.outcomes).map(
+                      ([outcome, count]) => (
+                        <li key={outcome}>
+                          {outcome}: {count} examples
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </details>
+              </div>
+              <div className="overflow-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr>
+                      <th className="p-3">Example</th>
+                      <th className="p-3">Expected</th>
+                      <th className="p-3">Actual</th>
+                      <th className="p-3">Result</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </Panel>
+                  </thead>
+                  <tbody>
+                    {results.results.map((row) => (
+                      <tr className="border-t border-line" key={row.id}>
+                        <td className="p-3">
+                          {row.label}
+                          <p className="text-xs text-ink-2">{row.headline}</p>
+                        </td>
+                        <td className="p-3">
+                          <OutcomePill
+                            outcome={row.expected}
+                            status={row.expectedStatus}
+                          />
+                          {row.expectedUnit && (
+                            <p className="mt-1 text-xs text-ink-2">
+                              Unit: {row.expectedUnit}
+                            </p>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <OutcomePill
+                            outcome={row.actual}
+                            status={row.actualStatus}
+                          />
+                          {row.actualUnit && (
+                            <p className="mt-1 text-xs text-ink-2">
+                              Unit: {row.actualUnit}
+                            </p>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <Badge tone={row.pass ? "brand" : "bad"}>
+                            {row.pass ? "Pass" : "Fail"}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </Panel>
+      )}
     </section>
   );
 }

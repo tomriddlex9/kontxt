@@ -35,3 +35,57 @@ export const No: Story = {
     },
   },
 };
+
+export const ZeroValue: Story = {
+  args: {
+    pkg: {
+      ...missingPackage,
+      wording: undefined,
+      outcome: { type: "value", value: 0, status: "answered", unit: "USD" },
+      missing: [],
+    },
+  },
+};
+export const Classification: Story = {
+  args: {
+    pkg: {
+      ...missingPackage,
+      wording: undefined,
+      outcome: {
+        type: "classification",
+        value: "Priority",
+        status: "answered",
+      },
+      missing: [],
+    },
+  },
+};
+export const Checklist: Story = {
+  args: {
+    pkg: {
+      ...missingPackage,
+      wording: undefined,
+      outcome: {
+        type: "checklist",
+        value: ["Manager approval", "Secure laptop"],
+        status: "answered",
+      },
+      missing: [],
+    },
+  },
+};
+export const NotApplicable: Story = {
+  args: {
+    pkg: {
+      ...missingPackage,
+      wording: undefined,
+      outcome: {
+        type: "value",
+        value: null,
+        status: "not_applicable",
+        unit: "USD",
+      },
+      missing: [],
+    },
+  },
+};

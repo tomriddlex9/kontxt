@@ -6,6 +6,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.models import AssignExceptionBody, FeedbackBody, ResolveExceptionBody
 from app.application.contexts import document
 from app.auth import fail, visible_domain
 from app.db import ContextRecord, DocumentRecord, RunRecord, User, audit, now
@@ -48,7 +49,8 @@ def install_exception_routes(app, get_db, get_user, add_inbox):
         return result
 
     @app.post("/v1/exceptions/{exception_key}:assign")
-    def assign_exception(exception_key: str, body: dict, db: Db, user: CurrentUser):
+    def assign_exception(exception_key: str, body: AssignExceptionBody, db: Db, user: CurrentUser):
+        body = body.model_dump()
         record, row = record_for(db, exception_key, user)
         owner = db.get(User, body.get("ownerId", ""))
         if (
@@ -82,7 +84,8 @@ def install_exception_routes(app, get_db, get_user, add_inbox):
         return record.document
 
     @app.post("/v1/exceptions/{exception_key}:resolve")
-    def resolve_exception(exception_key: str, body: dict, db: Db, user: CurrentUser):
+    def resolve_exception(exception_key: str, body: ResolveExceptionBody, db: Db, user: CurrentUser):
+        body = body.model_dump()
         record, row = record_for(db, exception_key, user, resolve=True)
         run = db.get(RunRecord, body.get("runId", ""))
         if not body.get("reason", "").strip():
@@ -142,6 +145,8 @@ def install_exception_routes(app, get_db, get_user, add_inbox):
                 f"/contexts/{row.id}/runs/{run.id}",
             )
             subscription.document = {**subscription.document, "status": "notified", "resolvedRunId": run.id}
+            audit(db, user.id, "exception.subscription_notified", subscription.object_id, row.domain,
+                  {"exceptionId": record.object_id, "resolvedRunId": run.id})
         audit(
             db,
             user.id,
@@ -153,7 +158,8 @@ def install_exception_routes(app, get_db, get_user, add_inbox):
         return record.document
 
     @app.post("/v1/feedback/{item_id}:resolve")
-    def resolve_feedback(item_id: str, body: dict, db: Db, user: CurrentUser):
+    def resolve_feedback(item_id: str, body: FeedbackBody, db: Db, user: CurrentUser):
+        body = body.model_dump()
         record = document(db, "feedback", item_id)
         row = db.get(ContextRecord, record.document["contextId"]) if record else None
         if not record or not row or not visible_domain(user, row.domain):

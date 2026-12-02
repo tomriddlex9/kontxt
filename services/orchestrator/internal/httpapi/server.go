@@ -63,7 +63,9 @@ func (s *Server) Routes() http.Handler {
 	})
 	mux.HandleFunc("POST /v1/manifests", s.loadManifest)
 	mux.HandleFunc("POST /v1/principals", s.registerPrincipal)
+	mux.HandleFunc("POST /v1/internal/mapping-samples", s.mappingSample)
 	mux.Handle("GET /v1/contexts", s.auth(http.HandlerFunc(s.list)))
+	mux.Handle("GET /v1/machine/runs/{run_id}", s.auth(http.HandlerFunc(s.machineRun)))
 	mux.HandleFunc("POST /v1/contexts/{target}", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.PathValue("target"), ":retire") {
 			s.retire(w, r)
@@ -73,6 +75,8 @@ func (s *Server) Routes() http.Handler {
 	})
 	mux.Handle("POST /v1/ask", s.auth(http.HandlerFunc(s.ask)))
 	mux.Handle("POST /mcp", s.auth(http.HandlerFunc(s.mcp)))
+	mux.Handle("GET /mcp", s.auth(http.HandlerFunc(s.mcpNoStream)))
+	mux.Handle("DELETE /mcp", s.auth(http.HandlerFunc(s.mcpNoStream)))
 	return s.secure(mux)
 }
 func (s *Server) authenticate(header string) (identity.Principal, error) {
@@ -175,6 +179,9 @@ var ErrRunStorage = errors.New("run history storage is unavailable")
 
 // runPackage is the shared use case for REST, Connect/gRPC and MCP transports.
 func (s *Server) runPackage(ctx context.Context, p identity.Principal, id string, req engine.Request, resolve bool, question string) (*engine.Result, error) {
+	if resolve && s.Recorder == nil {
+		return nil, ErrRunStorage
+	}
 	if s.Recorder != nil && !s.Recorder.CanAccept() {
 		s.Recorder.MarkBackpressure()
 		return nil, ErrRunStorage
@@ -190,12 +197,24 @@ func (s *Server) runPackage(ctx context.Context, p identity.Principal, id string
 		return nil, fmt.Errorf("%w: record could not be persisted", ErrRunStorage)
 	}
 	s.Log.Info("context_run_completed", "context_id", id, "version", result.Context.Version, "run_id", result.RunID, "trace_id", result.TraceID, "actor_id", p.Subject, "subject_id", p.PreviewAs, "preview", p.PreviewAs != "", "outcome_status", result.Outcome.Status, "outcome_type", result.Outcome.Type, "duration_ms", float64(result.Total.Microseconds())/1000, "mode", mode(req))
+	if resolve {
+		projected, err := projectAgentPackage(result)
+		var budget *AgentBudgetError
+		if errors.As(err, &budget) {
+			budget.Machine = p.IsMachine()
+		}
+		return projected, err
+	}
 	return result, nil
 }
 func (s *Server) execute(w http.ResponseWriter, r *http.Request, id string, req engine.Request, resolve bool, question string) {
 	result, err := s.runPackage(r.Context(), principal(r), id, req, resolve, question)
 	if err != nil {
 		code, kind, message := runtimeError(err)
+		var budget *AgentBudgetError
+		if errors.As(err, &budget) {
+			w.Header().Set("Link", "<"+budget.FullRunPath()+">; rel=\"alternate\"")
+		}
 		fail(w, code, kind, message, "")
 		s.Log.Warn("context_run_rejected", "context_id", id, "code", kind)
 		return
@@ -203,7 +222,13 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request, id string, req 
 	writeJSON(w, 200, result)
 }
 func runtimeError(err error) (int, string, string) {
+	var budget *AgentBudgetError
+	if errors.As(err, &budget) {
+		return 413, "agent_package_too_large", budget.Error()
+	}
 	switch {
+	case errors.Is(err, engine.ErrNumericPrecision):
+		return 422, "numeric_precision_unsupported", engine.ErrNumericPrecision.Error()
 	case errors.Is(err, ErrRunStorage):
 		return 503, "run_storage_unavailable", "Run history storage is full or unavailable; try again after recovery"
 	case errors.Is(err, engine.ErrRetired):
@@ -320,11 +345,17 @@ func (s *Server) prepareAsk(a AskRequest, p identity.Principal) (string, engine.
 		}
 	}
 	id := askContextID(a)
-	schema, err := s.E.InputSchema(id, engine.Request{Mode: a.Mode, Version: a.Version}, p)
+	schema, err := s.E.ReaderShape(id, engine.Request{Mode: a.Mode, Version: a.Version}, p)
 	if err != nil {
 		return "", engine.Request{}, err
 	}
-	return parseAsk(a, p, schema)
+	started := time.Now()
+	selected, run, err := parseAsk(a, p, schema)
+	if err == nil && a.Inputs == nil {
+		run.QuestionRead = true
+		run.QuestionReadMS = float64(time.Since(started).Nanoseconds()) / 1e6
+	}
+	return selected, run, err
 }
 func parseAsk(a AskRequest, p identity.Principal, schema map[string]any) (string, engine.Request, error) {
 	id := askContextID(a)

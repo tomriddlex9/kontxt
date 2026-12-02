@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 
 	"contextstudio/orchestrator/internal/engine"
-	"contextstudio/orchestrator/internal/identity"
 	"contextstudio/orchestrator/internal/manifest"
 )
 
@@ -53,7 +54,40 @@ func contextToolNames(contexts []manifest.Manifest) map[string]string {
 	}
 	return names
 }
+
+const mcpProtocol = "2025-06-18"
+
+func mcpHeaders(w http.ResponseWriter, r *http.Request) bool {
+	if origin := r.Header.Get("Origin"); origin != "" {
+		parsed, err := url.Parse(origin)
+		allowed := err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.User == nil && parsed.RawQuery == "" && parsed.Fragment == "" && (parsed.Path == "" || parsed.Path == "/")
+		if allowed {
+			host := strings.ToLower(parsed.Hostname())
+			ip := net.ParseIP(host)
+			allowed = host == "localhost" || (ip != nil && ip.IsLoopback())
+		}
+		if !allowed {
+			fail(w, 403, "invalid_origin", "MCP connections require an authorized local origin", "")
+			return false
+		}
+	}
+	if protocol := r.Header.Get("MCP-Protocol-Version"); protocol != "" && protocol != "2025-03-26" && protocol != mcpProtocol {
+		fail(w, 400, "unsupported_mcp_protocol", "Use MCP Streamable HTTP protocol 2025-06-18", "")
+		return false
+	}
+	return true
+}
+func (s *Server) mcpNoStream(w http.ResponseWriter, r *http.Request) {
+	if !mcpHeaders(w, r) {
+		return
+	}
+	w.Header().Set("Allow", "POST")
+	w.WriteHeader(http.StatusMethodNotAllowed)
+}
 func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
+	if !mcpHeaders(w, r) {
+		return
+	}
 	var req rpcRequest
 	if err := decode(w, r, &req); err != nil || req.JSONRPC != "2.0" {
 		fail(w, 400, "invalid_request", "Send an MCP JSON-RPC 2.0 request", "")
@@ -68,22 +102,30 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	names := contextToolNames(contexts)
 	switch req.Method {
 	case "initialize":
-		respond(map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{"listChanged": false}}, "serverInfo": map[string]string{"name": "Context Studio local runtime", "version": "0.1.0"}})
+		protocol := mcpProtocol
+		var parameters struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		_ = json.Unmarshal(req.Params, &parameters)
+		if parameters.ProtocolVersion == "2025-03-26" {
+			protocol = parameters.ProtocolVersion
+		}
+		respond(map[string]any{"protocolVersion": protocol, "capabilities": map[string]any{"tools": map[string]any{"listChanged": false}}, "serverInfo": map[string]string{"name": "Context Studio local runtime", "version": "0.1.0"}})
+	case "ping":
+		respond(map[string]any{})
 	case "notifications/initialized":
 		w.WriteHeader(202)
 	case "tools/list":
 		tools := []map[string]any{{"name": "find_context", "description": "Find permitted Live Contexts by question.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"question": map[string]string{"type": "string"}}, "required": []string{"question"}, "additionalProperties": false}}, {"name": "resolve_context", "description": "Resolve a question using approved rules. Quote the outcome, conditions and citations faithfully.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"question": map[string]string{"type": "string"}}, "required": []string{"question"}, "additionalProperties": false}}}
-		if p.IsMachine() {
-			tools[1]["inputSchema"] = machineToolSchema(tools[1]["inputSchema"].(map[string]any), p)
-		}
 		for _, m := range contexts {
-			tools = append(tools, map[string]any{"name": names[m.ContextID], "description": "Run " + m.Name + " using approved rules. Preserve outcome, conditions and citations.", "inputSchema": machineToolSchema(m.Intent.InputSchema, p), "_meta": map[string]string{"context_id": m.ContextID, "version": m.Version}})
+			tools = append(tools, map[string]any{"name": names[m.ContextID], "description": "Run " + m.Name + " using approved rules. Preserve outcome, conditions and citations.", "inputSchema": m.Intent.InputSchema, "_meta": map[string]string{"context_id": m.ContextID, "version": m.Version, "helio/employee_selection": "params._meta[\"helio/employee_id\"] selects an authorized employee; defaults only when one employee is scoped"}})
 		}
 		respond(map[string]any{"tools": tools})
 	case "tools/call":
 		var call struct {
 			Name      string         `json:"name"`
 			Arguments map[string]any `json:"arguments"`
+			Meta      map[string]any `json:"_meta"`
 		}
 		if json.Unmarshal(req.Params, &call) != nil {
 			reject(-32602, "Invalid tool arguments")
@@ -106,17 +148,41 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 			arguments[k] = v
 		}
 		employee := p.EmployeeID
-		if p.IsMachine() {
-			if value, provided := arguments["employee_id"]; provided {
-				target, ok := value.(string)
-				if !ok || !p.CanUseEmployee(target) {
-					respond(mcpContent(map[string]string{"code": "forbidden", "message": "Choose an employee in this client's scope"}, true))
-					return
+
+		var selectedSchema map[string]any
+		if call.Name == "resolve_context" {
+			selectedSchema = map[string]any{"type": "object", "properties": map[string]any{"question": map[string]any{"type": "string"}}, "additionalProperties": false}
+		} else {
+			for _, m := range contexts {
+				if names[m.ContextID] == call.Name {
+					selectedSchema = m.Intent.InputSchema
+					break
 				}
-				employee = target
+			}
+		}
+		metadataTarget, hasMetadata := call.Meta["helio/employee_id"]
+		legacyTarget, hasLegacy := arguments["employee_id"]
+		legacyTransport := p.IsMachine() && hasLegacy && simpleLegacyEmployeeSchema(selectedSchema)
+		if hasMetadata && legacyTransport {
+			respond(mcpContent(map[string]string{"code": "ambiguous_employee", "message": "Choose exactly one employee selector: MCP metadata or legacy transport"}, true))
+			return
+		}
+		if hasMetadata || legacyTransport {
+			value := metadataTarget
+			if legacyTransport {
+				value = legacyTarget
+			}
+			target, ok := value.(string)
+			if !ok || !p.CanUseEmployee(target) {
+				respond(mcpContent(map[string]string{"code": "forbidden", "message": "Choose an employee in the authenticated scope"}, true))
+				return
+			}
+			employee = target
+			if legacyTransport {
 				delete(arguments, "employee_id")
 			}
 		}
+
 		run := engine.Request{EmployeeID: employee, Inputs: arguments}
 		if call.Name == "resolve_context" {
 			question, _ := call.Arguments["question"].(string)
@@ -144,10 +210,16 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 		}
 		result, err := s.runPackage(r.Context(), p, id, run, true, "")
 		if err != nil {
-			respond(mcpContent(map[string]string{"code": "context_unavailable", "message": err.Error()}, true))
+			code := "context_unavailable"
+			var budget *AgentBudgetError
+			if errors.As(err, &budget) {
+				code = "agent_package_too_large"
+			}
+			respond(mcpContent(map[string]string{"code": code, "message": err.Error()}, true))
 			return
 		}
-		// Prompt-sized view omits UI-only step timings and wording without dropping citations/facts.
+		// The shared agent projection preserves the canonical business package;
+		// technical steps are an empty array and the full record is durable.
 		raw, encodeErr := json.Marshal(result)
 		if encodeErr != nil {
 			respond(mcpContent(map[string]string{"code": "response_contract_error", "message": "The Context package could not be encoded"}, true))
@@ -155,8 +227,6 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 		}
 		var compact map[string]any
 		_ = json.Unmarshal(raw, &compact)
-		delete(compact, "steps")
-		delete(compact, "wording")
 		respond(mcpContent(compact, false))
 	default:
 		reject(-32601, fmt.Sprintf("Unsupported MCP method %s", req.Method))
@@ -167,25 +237,25 @@ func mcpContent(v any, isError bool) map[string]any {
 	return map[string]any{"content": []map[string]string{{"type": "text", "text": string(raw)}}, "isError": isError}
 }
 
-func machineToolSchema(original map[string]any, p identity.Principal) map[string]any {
-	if !p.IsMachine() {
-		return original
+// Only the original strict, direct object form has an unambiguous legacy
+// transport employee field. Complex schemas keep every business key untouched.
+func simpleLegacyEmployeeSchema(schema map[string]any) bool {
+	if schema == nil || schema["type"] != "object" || schema["additionalProperties"] != false {
+		return false
 	}
-	raw, _ := json.Marshal(original)
-	var schema map[string]any
-	_ = json.Unmarshal(raw, &schema)
-	if schema == nil {
-		schema = map[string]any{"type": "object"}
+	properties, ok := schema["properties"].(map[string]any)
+	if !ok {
+		return false
 	}
-	properties, _ := schema["properties"].(map[string]any)
-	if properties == nil {
-		properties = map[string]any{}
-		schema["properties"] = properties
+	if _, exists := properties["employee_id"]; exists {
+		return false
 	}
-	properties["employee_id"] = map[string]any{"type": "string", "enum": p.EmployeeIDs, "description": "Transport subject; must be one of this client's explicit employee scopes"}
-	if len(p.EmployeeIDs) > 1 {
-		required, _ := schema["required"].([]any)
-		schema["required"] = append(required, "employee_id")
+	for key := range schema {
+		switch key {
+		case "$schema", "type", "properties", "required", "additionalProperties", "title", "description":
+		default:
+			return false
+		}
 	}
-	return schema
+	return true
 }

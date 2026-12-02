@@ -5,13 +5,16 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const { employees, testEmployees = [] } = JSON.parse(
   readFileSync(resolve(root, "db/seed/demo.json"), "utf8"),
 );
-function products(people) {
+function products(people, includeSyntheticPii = false) {
   const data = { hris: {}, leave: {}, remote: {}, device: {} };
   for (const e of people) {
     data.hris[e.id] = {
       employee_id: e.id,
       date_of_joining: e.dateOfJoining,
       employment_type: e.employmentType,
+      ...(includeSyntheticPii && typeof e.name === "string"
+        ? { full_name: e.name }
+        : {}),
     };
     data.leave[e.id] = { employee_id: e.id, pl_balance: e.plBalance };
     data.remote[e.id] = { employee_id: e.id, days_used: e.remoteDaysUsed };
@@ -31,7 +34,7 @@ for (const [name, rows] of Object.entries(data))
 const testDir = resolve(root, ".local/test-data");
 mkdirSync(testDir, { recursive: true });
 for (const [name, rows] of Object.entries(
-  products([...employees, ...testEmployees]),
+  products([...employees, ...testEmployees], true),
 ))
   writeFileSync(
     resolve(testDir, name + ".json"),

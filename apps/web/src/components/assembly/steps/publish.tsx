@@ -21,6 +21,7 @@ export function PublishStep({
   onSubmit,
   onPublish,
   onSave,
+  onWithdraw,
 }: {
   d: Context;
   assembly: AssemblyState;
@@ -29,6 +30,7 @@ export function PublishStep({
   onSubmit: () => void;
   onPublish: () => void;
   onSave: (fields: Record<string, unknown>) => void;
+  onWithdraw?: (reason: string) => void;
 }) {
   const [formError, setFormError] = useState("");
   const approved =
@@ -47,6 +49,39 @@ export function PublishStep({
           place.
         </p>
       </Panel>
+      {d.state === "in_review" && onWithdraw && (
+        <Panel className="p-5">
+          <h2 className="text-sm font-semibold">
+            Return this version to draft
+          </h2>
+          <p className="mt-2 text-sm text-ink-2">
+            The Context owner can withdraw the review to make changes. Approval
+            requests are cleared; unchanged recorded test evidence is preserved.
+          </p>
+          <form
+            className="mt-3 space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onWithdraw(
+                String(new FormData(event.currentTarget).get("reason")),
+              );
+            }}
+          >
+            <label className="block text-sm">
+              Reason for returning to draft
+              <textarea
+                className="mt-1 block w-full rounded border border-line p-2"
+                name="reason"
+                required
+                minLength={5}
+              />
+            </label>
+            <Button type="submit" disabled={pending}>
+              Return to draft
+            </Button>
+          </form>
+        </Panel>
+      )}
       <Panel className="p-5">
         <h2 className="text-sm font-semibold">Lifecycle and callers</h2>
         <form

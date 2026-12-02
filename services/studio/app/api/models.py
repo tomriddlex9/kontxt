@@ -1,8 +1,8 @@
 """Strict HTTP request models; domain documents use canonical generated schemas."""
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class StrictModel(BaseModel):
@@ -35,6 +35,57 @@ class CreateBody(StrictModel):
 
 class FeedbackBody(StrictModel):
     reason: str = Field(min_length=1, max_length=2000)
+
+
+class CloneBody(StrictModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    question: str | None = Field(default=None, min_length=3, max_length=2000)
+    version: str | None = Field(default=None, min_length=1, max_length=100)
+
+    @field_validator("name", "question", mode="before")
+    @classmethod
+    def non_null_text(cls, value):
+        if value is None:
+            raise ValueError("Provided clone text cannot be null")
+        return value
+
+
+class ApprovalBody(StrictModel):
+    result: Literal["approved", "changes_requested"]
+    comment: str = Field(default="", max_length=2000)
+
+
+class AccessDecisionBody(FeedbackBody):
+    env: Literal["test", "live"]
+    result: Literal["granted", "declined"]
+
+
+class UpgradeBody(FeedbackBody):
+    kpId: str = Field(min_length=1, max_length=100)
+    version: str = Field(min_length=1, max_length=100)
+    revision: int | None = Field(default=None, ge=1)
+
+
+class AssignExceptionBody(FeedbackBody):
+    ownerId: str = Field(min_length=1, max_length=100)
+
+
+class ResolveExceptionBody(FeedbackBody):
+    runId: str = Field(min_length=1, max_length=100)
+
+
+class BindingsBody(StrictModel):
+    bindings: list[dict[str, Any]] = Field(default_factory=list)
+    revision: int | None = Field(default=None, ge=1)
+
+
+class RunCallbackBody(StrictModel):
+    package: dict[str, Any]
+    callerId: str = Field(min_length=1, max_length=100)
+    employeeId: str = Field(min_length=1, max_length=100)
+    mode: Literal["live", "test"] = "live"
+    question: str = Field(default="", max_length=2000)
+    latencyMs: float = Field(default=0, ge=0, allow_inf_nan=False)
 
 
 class CreateUserBody(StrictModel):

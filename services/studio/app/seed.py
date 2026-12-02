@@ -79,6 +79,14 @@ def seed(settings: Settings):
             key = f"{value['id']}@{value['version']}"
             if not db.get(DocumentRecord, f"kpVersions:{key}"):
                 put_document(db, "kpVersions", key, value, value["domain"], "usr_reviewer")
+        from app.application.knowledge import capture_anchor
+        # Explicit seed invocation can attest only a full canonical match. A
+        # changed review date/state or unknown legacy payload is not reconstructed.
+        trusted = {(kp["id"], kp["version"]): kp for kp in payload.get("kps", []) + payload.get("kpVersions", [])}
+        for (kp_id, kp_version), original in trusted.items():
+            snapshot = db.get(DocumentRecord, f"kpVersions:{kp_id}@{kp_version}")
+            if snapshot and snapshot.document == original:
+                capture_anchor(db, original, snapshot.domain, snapshot.owner_id, origin="seed")
         db.flush()
         for value in payload["contexts"]:
             validate("Context", value)

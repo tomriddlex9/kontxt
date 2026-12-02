@@ -118,6 +118,8 @@ def accept_event(db, settings, raw, signature, add_inbox):
         if not owner_id:
             owner = db.scalar(select(User).where(User.email == kp["owner"].lower(), User.active.is_(True)))
             owner_id = owner.id if owner else None
+        from app.application.knowledge import capture_anchor
+        capture_anchor(db, kp, domain, owner_id, origin="signed-egress", event_id=body["id"])
         put_document(db, "kps", kp_id, kp, domain, owner_id)
         put_document(db, "kpVersions", f"{kp_id}@{kp['version']}", kp, domain, owner_id)
     elif event_type in {"kp.version.retired", "kp.review_by.changed"}:
@@ -218,6 +220,9 @@ def accept_event(db, settings, raw, signature, add_inbox):
                 )
                 if affected:
                     if event_type != "kp.review_by.changed":
+                        if v.state != "needs_attention":
+                            audit(db, "ingest", "context.policy_attention_marked", v.id, row.domain,
+                                  {"eventId": body["id"], "kpId": kp_id})
                         v.state = "needs_attention"
                     add_inbox(
                         db,

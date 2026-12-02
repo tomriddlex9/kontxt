@@ -3,6 +3,7 @@ package engine
 import (
 	"contextstudio/orchestrator/internal/gateway"
 	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/inputschema"
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/rules"
 	"crypto/ed25519"
@@ -19,6 +20,7 @@ import (
 var ErrSensitiveOutput = errors.New("Output expressions cannot expose sensitive facts; choose a non-sensitive output")
 
 type Plan struct {
+	inputs     *inputschema.Validator
 	M          manifest.Manifest
 	order      []int
 	programs   []rules.Program
@@ -56,7 +58,11 @@ func (e *Engine) LoadDurable(m manifest.Manifest, persist func(manifest.Manifest
 		return err
 	}
 	m = frozen
-	p := &Plan{M: m}
+	validator, err := inputschema.Compile(m.Intent.InputSchema)
+	if err != nil {
+		return err
+	}
+	p := &Plan{M: m, inputs: validator}
 	indexes := map[string]int{}
 	for i, r := range m.Rules {
 		prg, err := e.compiler.Compile(r.CEL)
@@ -271,4 +277,17 @@ func (e *Engine) InputSchema(id string, req Request, p identity.Principal) (map[
 	var schema map[string]any
 	err = json.Unmarshal(raw, &schema)
 	return schema, err
+}
+
+// ReaderShape resolves in-document refs/applicators for bounded question parsing.
+// It is metadata only: execution always validates with the complete compiled schema.
+func (e *Engine) ReaderShape(id string, req Request, p identity.Principal) (map[string]any, error) {
+	if req.Mode == "test" && !p.HasRole("context_owner", "admin", "domain_admin", "reviewer") {
+		return nil, ErrForbidden
+	}
+	plan, err := e.resolve(id, req, p)
+	if err != nil {
+		return nil, err
+	}
+	return plan.inputs.ReaderShape(), nil
 }

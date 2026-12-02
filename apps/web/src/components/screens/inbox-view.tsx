@@ -1,16 +1,22 @@
 "use client";
 import Link from "next/link";
+import { toast } from "sonner";
+import { useRouter, useSearchParams } from "next/navigation";
+import { InboxRow } from "@/components/inbox/inbox-row";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api, json } from "@/lib/api/client";
 import { useWorkspace, useRefreshWorkspace } from "@/lib/hooks/use-workspace";
 import type { Approval, AccessRequest } from "@/lib/contracts/models";
-import { PageHeader } from "./page-header";
+import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ErrorState } from "./error-state";
-import { Empty } from "./empty";
+import { ErrorState } from "@/components/shared/error-state";
+import { Empty } from "@/components/shared/empty";
 export function InboxView() {
   const { inbox } = useWorkspace();
+  const params = useSearchParams();
+  const router = useRouter();
+  const group = params.get("group") ?? "needs";
   const refresh = useRefreshWorkspace();
   const access = useQuery({
     queryKey: ["access-requests"],
@@ -25,7 +31,16 @@ export function InboxView() {
   const mutation = useMutation({
     mutationFn: ({ path, body = {} }: { path: string; body?: unknown }) =>
       api(path, json(body)),
-    onSuccess: () => {
+    onSuccess: (_result, { path }) => {
+      toast.success(
+        path.includes("/approvals/")
+          ? "Approval decision saved"
+          : path.includes("/access/")
+            ? "Access decision saved"
+            : path.startsWith("/feedback/")
+              ? "Feedback resolved"
+              : "Item marked done",
+      );
       void refresh();
       void approvals.refetch();
       void access.refetch();
@@ -38,7 +53,23 @@ export function InboxView() {
         title="Inbox"
         description="Approval requests, access decisions and issues that need a person."
       />
-      {mutation.error && <ErrorState error={mutation.error} />}{" "}
+      {mutation.error && <ErrorState error={mutation.error} />}
+      {approvals.error && (
+        <ErrorState
+          error={approvals.error}
+          retry={() => void approvals.refetch()}
+        />
+      )}
+      {access.error && (
+        <ErrorState error={access.error} retry={() => void access.refetch()} />
+      )}
+      {(approvals.isPending || access.isPending) && (
+        <div
+          role="status"
+          aria-label="Loading approval and access requests"
+          className="mb-4 h-20 animate-pulse rounded bg-sunken"
+        />
+      )}
       {pending.length > 0 && (
         <section className="mb-6 rounded-lg border border-line bg-raised">
           <h2 className="border-b border-line p-4 text-sm font-semibold">
@@ -151,7 +182,14 @@ export function InboxView() {
           </ul>
         </section>
       )}
-      <Tabs defaultValue="needs">
+      <Tabs
+        value={["needs", "waiting", "done"].includes(group) ? group : "needs"}
+        onValueChange={(value) => {
+          const next = new URLSearchParams(params.toString());
+          next.set("group", value);
+          router.replace(`?${next}`);
+        }}
+      >
         <TabsList>
           {(["needs", "waiting", "done"] as const).map((group, i) => (
             <TabsTrigger
@@ -170,67 +208,37 @@ export function InboxView() {
                 {inbox
                   .filter((i) => i.group === group)
                   .map((i) => (
-                    <li
+                    <InboxRow
                       key={i.id}
-                      className="flex flex-wrap items-center justify-between gap-3 p-4"
-                    >
-                      <div>
-                        <p className="text-sm font-medium">{i.title}</p>
-                        <p className="text-sm text-ink-2">{i.reason}</p>
-                        <p className="mt-1 text-xs text-ink-2">{i.at}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {i.kind === "feedback" && group !== "done" && (
-                          <form
-                            className="flex gap-2"
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              const form = new FormData(event.currentTarget);
-                              mutation.mutate({
-                                path: `/feedback/${i.id}:resolve`,
-                                body: { reason: form.get("reason") },
-                              });
-                            }}
-                          >
-                            <input
-                              className="rounded border border-line p-2 text-xs"
-                              name="reason"
-                              aria-label={`Resolution for ${i.title}`}
-                              placeholder="What changed or why is the answer correct?"
-                              required
-                            />
-                            <Button
-                              size="sm"
-                              type="submit"
-                              disabled={mutation.isPending}
-                            >
-                              Resolve feedback
-                            </Button>
-                          </form>
-                        )}
-
-                        {group === "needs" && (
-                          <Button
-                            size="sm"
-                            disabled={mutation.isPending}
-                            onClick={() =>
-                              mutation.mutate({ path: `/inbox/${i.id}:done` })
-                            }
-                          >
-                            Done
-                          </Button>
-                        )}
-                        <Button asChild size="sm">
-                          <Link href={i.href}>{i.action}</Link>
-                        </Button>
-                      </div>
-                    </li>
+                      item={i}
+                      pending={mutation.isPending}
+                      onDone={() =>
+                        mutation.mutate({ path: `/inbox/${i.id}:done` })
+                      }
+                      onResolve={(reason) =>
+                        mutation.mutate({
+                          path: `/feedback/${i.id}:resolve`,
+                          body: { reason },
+                        })
+                      }
+                    />
                   ))}
               </ul>
             ) : (
               <Empty
-                title="Nothing needs you"
+                title={
+                  group === "done"
+                    ? "No completed items"
+                    : group === "waiting"
+                      ? "Nothing waiting on others"
+                      : "Nothing needs you"
+                }
                 body="New KP versions, failed answers and approval requests land here."
+                action={
+                  <Button asChild>
+                    <Link href="/ask">Ask a question</Link>
+                  </Button>
+                }
               />
             )}
           </TabsContent>

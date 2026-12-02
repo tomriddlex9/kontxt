@@ -42,7 +42,9 @@ def propose(agent, db, row, v):
                 output.append(proposal(pin["kpId"], {"kind": "compilation_required", "source": pin},
                                        "the exact pinned snapshot is unavailable; no newer rules were substituted", "low"))
                 continue
-            for rule in snapshot.document.get("rules", []):
+            from app.application.knowledge import anchored_payload
+            original, _ = anchored_payload(db, pin["kpId"], pin["version"])
+            for rule in original.get("rules", []):
                 if rule["id"] not in pin["ruleIds"]:
                     continue
                 key = f"{pin['kpId']}:{rule['id']}"

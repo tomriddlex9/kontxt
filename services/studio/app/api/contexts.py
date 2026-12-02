@@ -10,6 +10,7 @@ from packaging.version import InvalidVersion, Version
 from sqlalchemy.orm import Session
 
 from app.api.models import (
+    BindingsBody,
     CreateBody,
     StepBody,
 )
@@ -120,6 +121,10 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
                 from app.application.templates import authored_examples
                 assembly["examples"] = authored_examples(settings, body.templateId)
             assembly["mappings"] = source_assembly.get("mappings", assembly["mappings"])
+            if not defaults or not defaults.document.get("autoAcceptRegistryMappings", False):
+                for mapping in assembly["mappings"].values():
+                    if mapping["status"] == "confirmed":
+                        mapping["status"] = "suggested"
             assembly["steps"] = source_assembly.get("steps", {})
         assembly["describeAccepted"] = False
         assembly["steps"]["describe"] = {
@@ -149,7 +154,7 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
         db.add(new_version)
         audit(db, user.id, "context.created", row.id, row.domain, {"source": body.source})
         db.flush()
-        if settings.environment != "test" and os.environ.get("WORKFLOWS_ENABLED", "false").lower() == "true":
+        if settings.environment != "test" and os.environ.get("WORKFLOWS_ENABLED", "false").lower() == "true" and (not defaults or defaults.document.get("agentsEnabled", True)):
             from app.workflows.jobs import enqueue
 
             enqueue(db, row, new_version, user)
@@ -227,12 +232,17 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
         return list(version(db, row, version_id).assembly["mappings"].values())
 
     @app.put("/v1/contexts/{context_id}/versions/{version_id}/bindings")
-    def set_bindings(context_id: str, version_id: str, body: dict, db: Db, user: CurrentUser):
+    def set_bindings(context_id: str, version_id: str, body: BindingsBody, db: Db, user: CurrentUser):
+        body = body.model_dump(exclude_none=True)
         row = context(db, context_id, user, edit=True)
         v = version(db, row, version_id, edit=True)
         bindings = body.get("bindings", [])
         if not isinstance(bindings, list):
             fail(422, "invalid_bindings", "Bindings must be a list of mappings")
+        for mapping in bindings:
+            validate("Mapping", mapping)
         mappings = {m.get("termId", ""): m for m in bindings}
+        if len(mappings) != len(bindings):
+            fail(422, "duplicate_bindings", "Provide one mapping per term")
         update_step(db, row, v, user, "data", {"mappings": mappings}, body.get("revision"))
         return serialize_context(db, row, user, detail=True, requested_version=v.version)

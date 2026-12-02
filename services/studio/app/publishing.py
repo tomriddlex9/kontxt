@@ -16,6 +16,7 @@ import httpx
 import jwt
 
 from app.application.contexts import document, valid_callers
+from app.application.knowledge import anchored_payload
 from app.auth import fail
 from app.config import ROOT, Settings, project_path
 from app.contracts import validate
@@ -27,27 +28,40 @@ TERM_VARS = {"g_tenure": "employee.service_days", "g_emptype": "employee.employm
              "g_cert": "leave.certificate_url"}
 
 
+def load_template(template_id):
+    if template_id not in {"ctx_wfa", "ctx_pl_elig"}:
+        fail(422, "compiler_inputs_required", "Supply reviewed CEL rules, typed input schema and fact bindings before running this Context")
+    template_path = project_path(os.environ.get("MANIFEST_TEMPLATE_DIR", ROOT / "services/orchestrator/manifests"))
+    try:
+        return json.loads((template_path / f"{template_id}.source.json").read_text())
+    except (OSError, ValueError):
+        fail(503, "compiler_template_unavailable", "The runtime compiler template is unavailable")
+
+
 def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, execution_version: str | None = None) -> dict:
     steps = v.assembly.get("steps", {})
     value = v.document
     template_id = steps.get("describe", {}).get("templateId", v.context_id)
     authored = steps.get("knowledge", {}).get("compiledRules")
     if authored is None:
-        if template_id not in {"ctx_wfa", "ctx_pl_elig"}:
-            fail(422, "compiler_inputs_required", "Supply reviewed CEL rules, typed input schema and fact bindings before running this Context")
-        template_path = project_path(os.environ.get("MANIFEST_TEMPLATE_DIR", ROOT / "services/orchestrator/manifests"))
-        try:
-            manifest = json.loads((template_path / f"{template_id}.source.json").read_text())
-        except (OSError, ValueError):
-            fail(503, "compiler_template_unavailable", "The runtime compiler template is unavailable")
+        manifest = load_template(template_id)
     else:
         input_schema = steps.get("describe", {}).get("inputSchema")
-        if not isinstance(input_schema, dict):
-            fail(422, "input_schema_required", "Provide the Context's typed input schema")
-        manifest = {"intent": {"outcome_type": value["outcomeType"], "input_schema": input_schema},
-                    "rules": copy.deepcopy(authored), "bindings": copy.deepcopy(steps.get("data", {}).get("bindings", [])),
-                    "conditions": [], "data_products": [x.removeprefix("dp_") for x in value["dataProducts"]],
-                    "execution": {"order": [r["id"] for r in authored]}, "relationships": [], "chains": []}
+        if template_id in {"ctx_wfa", "ctx_pl_elig"}:
+            manifest = load_template(template_id)
+            if input_schema is not None:
+                manifest["intent"]["input_schema"] = input_schema
+            if "bindings" in steps.get("data", {}):
+                manifest["bindings"] = copy.deepcopy(steps["data"]["bindings"])
+            manifest["rules"] = copy.deepcopy(authored)
+            manifest["execution"]["order"] = [r["id"] for r in authored]
+        else:
+            if not isinstance(input_schema, dict):
+                fail(422, "input_schema_required", "Provide the Context's typed input schema")
+            manifest = {"intent": {"outcome_type": value["outcomeType"], "input_schema": input_schema},
+                        "rules": copy.deepcopy(authored), "bindings": copy.deepcopy(steps.get("data", {}).get("bindings", [])),
+                        "conditions": [], "data_products": [x.removeprefix("dp_") for x in value["dataProducts"]],
+                        "execution": {"order": [r["id"] for r in authored]}, "relationships": [], "chains": []}
         if not authored:
             fail(422, "rules_required", "An executable Context needs reviewed policy rules")
     snapshots = {}
@@ -55,7 +69,10 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
         snapshot = document(db, "kpVersions", f"{pin['kpId']}@{pin['version']}")
         if not snapshot:
             fail(422, "pinned_snapshot_missing", "An exact pinned Knowledge Product snapshot is missing")
-        snapshots[pin["kpId"]] = (pin, snapshot.document)
+        if snapshot.document.get("state") != "live":
+            fail(422, "pinned_snapshot_unavailable", "A pinned policy is retired or unavailable for new compilation")
+        original, anchor_hash = anchored_payload(db, pin["kpId"], pin["version"])
+        snapshots[pin["kpId"]] = (pin, original, anchor_hash)
     # Runtime templates include authored balance checks and conditions in addition to source rules.
     # Every authored rule must still be backed by the exact pin; original template expressions
     # are retained when the pin is identical, avoiding reinterpretation of a parameter/value rule.
@@ -64,10 +81,14 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
         pair = snapshots.get(original["kp"])
         if not pair:
             fail(422, "template_pin_required", "This executable template requires all of its original policy pins")
-        pin, snapshot = pair
+        pin, snapshot, _ = pair
         rule = copy.deepcopy(original)
         source_rule_id = original.get("source_rule_id") or original["id"].removeprefix("remote_").removeprefix("device_")
         source = next((r for r in snapshot["rules"] if r["id"] == source_rule_id), None)
+        if not source:
+            fail(422, "source_rule_missing", "Every executable rule must reference a rule in its original policy payload")
+        rule["source_rule_id"] = source_rule_id
+        rule["text"], rule["page"] = source["then"], source["page"]
         if source_rule_id not in pin["ruleIds"]:
             fail(422, "rule_not_selected", "Every executable rule must be selected in its exact policy pin")
         if authored is not None and f"{pin['kpId']}:{source_rule_id}" not in v.assembly.get("confirmedRules", []):
@@ -105,8 +126,8 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
             fail(422, "unsupported_binding", "This mapping cannot supply the fact required by the executable template")
         binding["term_id"] = term_id
     logic = v.assembly.get("steps", {}).get("logic", {})
-    manifest["chains"] = logic.get("chains", [])
-    manifest["relationships"] = steps.get("data", {}).get("relationships", [])
+    manifest["chains"] = logic.get("chains", manifest.get("chains", []))
+    manifest["relationships"] = steps.get("data", {}).get("relationships", manifest.get("relationships", []))
     if "conditions" in logic:
         manifest["conditions"] = logic["conditions"]
     manifest["intent"]["outcome_type"] = value["outcomeType"]
@@ -193,10 +214,8 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
                 source, field = match.groups()
         if pii_fields.get((source, field)) or binding.get("pii"):
             binding["pii"] = True
-    manifest["knowledge_pins"] = [{"kp_id": pin["kpId"], "kp_version": pin["version"],
-        "payload_hash": "sha256:" + hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":"),
-                                                             ensure_ascii=False).encode()).hexdigest()}
-        for pin, snapshot in snapshots.values()]
+    manifest["knowledge_pins"] = [{"kp_id": pin["kpId"], "kp_version": pin["version"], "payload_hash": anchor_hash}
+        for pin, _, anchor_hash in snapshots.values()]
     body = {k: x for k, x in manifest.items() if k not in {"manifest_hash", "signature"}}
     # The cross-language canonical body uses sorted keys and UTF-8, with no optional whitespace.
     digest = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()

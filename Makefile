@@ -6,12 +6,13 @@ export GOCACHE := $(CURDIR)/.local/cache/go-build
 export GOMODCACHE := $(CURDIR)/.local/cache/go-mod
 COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
 STUDIO := uv run --project services/studio --extra dev
-.PHONY: doctor bootstrap keys codegen up down migrate seed dev check test-go test-studio test-web e2e logs restore-check replay-manifests load-check bootstrap-rpc
+.PHONY: doctor bootstrap keys codegen up down migrate seed dev dev-api dev-worker dev-runtime check test-go test-studio test-studio-postgres test-web e2e logs restore-check replay-manifests load-check bootstrap-rpc
 
 doctor:
 	node tools/dev/doctor.mjs
 bootstrap: keys
 	pnpm install --frozen-lockfile
+	pnpm exec lefthook install
 	uv sync --project services/studio --extra dev
 	cd services/orchestrator && go mod download
 keys:
@@ -23,9 +24,9 @@ up: keys
 	node tools/dev/export-data.mjs
 	$(COMPOSE) up -d --build
 migrate:
-	DATABASE_URL="$(MIGRATION_DATABASE_URL)" $(STUDIO) python -m app.db migrate
+	@DATABASE_URL="$(MIGRATION_DATABASE_URL)" $(STUDIO) python -m app.db migrate
 seed: migrate
-	DATABASE_URL="$(MIGRATION_DATABASE_URL)" $(STUDIO) python -m app.seed
+	@DATABASE_URL="$(MIGRATION_DATABASE_URL)" $(STUDIO) python -m app.seed
 	node tools/dev/sign-manifests.mjs
 dev:
 	pnpm dev
@@ -56,6 +57,8 @@ test-go:
 	cd services/orchestrator && go test -race ./...
 test-studio:
 	$(STUDIO) pytest services/studio/tests
+test-studio-postgres:
+	@STUDIO_TEST_POSTGRES_URL="$(MIGRATION_DATABASE_URL)" $(STUDIO) pytest services/studio/tests
 test-web:
 	pnpm test
 e2e:

@@ -13,8 +13,8 @@ import type {
 } from "@/lib/contracts/models";
 import { ApiClients } from "@/components/admin/api-clients";
 import { HealthMetricsView } from "@/components/admin/health-metrics";
-import { PageHeader } from "./page-header";
-import { ErrorState } from "./error-state";
+import { PageHeader } from "@/components/shared/page-header";
+import { ErrorState } from "@/components/shared/error-state";
 import { AuditTable } from "@/components/admin/audit-table";
 import { Panel, PanelHeader } from "@/components/shared/panel";
 import { Button } from "@/components/ui/button";
@@ -119,6 +119,7 @@ export function AdminView({ tab }: { tab: string }) {
             </div>
           ) : (
             <div
+              role="status"
               aria-label="Loading health"
               className="h-32 animate-pulse rounded-lg bg-sunken"
             />

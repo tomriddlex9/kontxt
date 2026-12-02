@@ -119,6 +119,9 @@ func TestExplicitOneRecordJoin(t *testing.T) {
 			if result.Outcome.Value != want {
 				t.Fatalf("got %+v want %s", result.Outcome, want)
 			}
+			if result.Steps[5].Status != map[bool]string{true: "ok", false: "warn"}[match] {
+				t.Fatal("join trace does not reflect link success", result.Steps[5])
+			}
 		})
 	}
 }

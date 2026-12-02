@@ -7,6 +7,7 @@ require (
 	contextstudio/contracts v0.0.0
 	github.com/google/cel-go v0.30.0
 	github.com/open-policy-agent/opa v1.23.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0

@@ -98,3 +98,198 @@ it("advertises only the explicit published fixture runtime catalog", async () =>
     "ctx_wfa",
   ]);
 });
+
+it("records human proposal changes while preserving original payloads and review gates", async () => {
+  const headers = await login("owner@context.local");
+  const created = await (
+    await fetch("http://fixture.internal/v1/contexts", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        source: "template",
+        templateId: "ctx_wfa",
+        name: "Proposal amendment fixture",
+        question: "Can this request proceed?",
+      }),
+    })
+  ).json();
+  const job = await (
+    await fetch(
+      `http://fixture.internal/v1/contexts/${created.id}/versions/${created.version}/agents/intent:run`,
+      { method: "POST", headers, body: "{}" },
+    )
+  ).json();
+  const proposal = job.proposals[0];
+  const original = structuredClone(proposal.payload);
+  const forged = await fetch(
+    `http://fixture.internal/v1/proposals/${proposal.id}:change`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        revision: created.assembly.revision,
+        step: "describe",
+        patch: { tests: { pass: 99 } },
+      }),
+    },
+  );
+  expect(forged.status).toBe(422);
+  const changed = await (
+    await fetch(`http://fixture.internal/v1/proposals/${proposal.id}:change`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        revision: created.assembly.revision,
+        step: "describe",
+        patch: { name: "Human adapted fixture" },
+      }),
+    })
+  ).json();
+  expect(changed.outcome).toBe("changed");
+  expect(changed.payload).toEqual(original);
+  expect(changed.amendment.patch.name).toBe("Human adapted fixture");
+  const detail = await (
+    await fetch(`http://fixture.internal/v1/contexts/${created.id}`, {
+      headers,
+    })
+  ).json();
+  expect(detail.name).toBe("Human adapted fixture");
+  expect(detail.assembly.tests).toBeNull();
+  expect(detail.assembly.approvals).toEqual([]);
+});
+it("acknowledging review metadata cannot confirm Describe", async () => {
+  const headers = await login("owner@context.local");
+  const created = await (
+    await fetch("http://fixture.internal/v1/contexts", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        source: "template",
+        templateId: "ctx_wfa",
+        name: "Review metadata fixture",
+        question: "Can this request proceed?",
+      }),
+    })
+  ).json();
+  const job = await (
+    await fetch(
+      `http://fixture.internal/v1/contexts/${created.id}/versions/${created.version}/agents/review:run`,
+      { method: "POST", headers, body: "{}" },
+    )
+  ).json();
+  await fetch(
+    `http://fixture.internal/v1/proposals/${job.proposals[0].id}:accept`,
+    { method: "POST", headers, body: "{}" },
+  );
+  const detail = await (
+    await fetch(`http://fixture.internal/v1/contexts/${created.id}`, {
+      headers,
+    })
+  ).json();
+  expect(detail.assembly.describeAccepted).toBe(false);
+});
+
+it("returns typed bindings and field lists, and sample reads do not mutate the artifact", async () => {
+  const headers = await login("owner@context.local");
+  const created = await (
+    await fetch("http://fixture.internal/v1/contexts", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        source: "template",
+        templateId: "ctx_wfa",
+        name: "Mapping sample fixture",
+        question: "Can this request proceed?",
+      }),
+    })
+  ).json();
+  const bindings = await (
+    await fetch(
+      `http://fixture.internal/v1/contexts/${created.id}/versions/${created.version}/bindings`,
+      { headers },
+    )
+  ).json();
+  expect(Array.isArray(bindings)).toBe(true);
+  expect(bindings[0]).toHaveProperty("termId");
+  const fields = await (
+    await fetch("http://fixture.internal/v1/data-products/dp_hris/fields", {
+      headers,
+    })
+  ).json();
+  expect(Array.isArray(fields)).toBe(true);
+  expect(fields[0]).toHaveProperty("type");
+  const result = await (
+    await fetch(
+      `http://fixture.internal/v1/contexts/${created.id}/versions/${created.version}/bindings/g_tenure:sample`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          employeeId: "E1042",
+          target: { kind: "question" },
+          input: 0,
+        }),
+      },
+    )
+  ).json();
+  expect(result.available).toBe(true);
+  expect(result.value).toBe(0);
+  const detail = await (
+    await fetch(`http://fixture.internal/v1/contexts/${created.id}`, {
+      headers,
+    })
+  ).json();
+  expect(detail.assembly.revision).toBe(created.assembly.revision);
+  expect(detail.assembly.tests).toBeNull();
+});
+
+it("does not turn changed expectations into passing recorded fixture evidence", async () => {
+  const headers = await login("owner@context.local");
+  const created = await (
+    await fetch("http://fixture.internal/v1/contexts", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        source: "template",
+        templateId: "ctx_wfa",
+        name: "Recorded evidence audit",
+        question: "Can this proceed?",
+      }),
+    })
+  ).json();
+  const examples = structuredClone(created.assembly.examples);
+  examples[0].expected = "no";
+  const patched = await fetch(
+    `http://fixture.internal/v1/contexts/${created.id}/versions/${created.version}/test`,
+    {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        revision: created.assembly.revision,
+        patch: { examples },
+      }),
+    },
+  );
+  expect(patched.ok).toBe(true);
+  const result = await (
+    await fetch(
+      `http://fixture.internal/v1/contexts/${created.id}/versions/${created.version}/tests:run`,
+      { method: "POST", headers, body: "{}" },
+    )
+  ).json();
+  expect(result.results[0].actual).toBe("yes_with_conditions");
+  expect(result.results[0].pass).toBe(false);
+  expect(result.pass).toBeLessThan(result.total);
+  expect(result.coverage.complete).toBe(false);
+  const readiness = await (
+    await fetch(
+      `http://fixture.internal/v1/contexts/${created.id}/versions/${created.version}/readiness`,
+      { headers },
+    )
+  ).json();
+  expect(
+    readiness.blockers.some(
+      (blocker: { id: string }) => blocker.id === "tests",
+    ),
+  ).toBe(true);
+});

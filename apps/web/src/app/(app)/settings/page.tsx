@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { SettingsView } from "@/components/shared/settings-view";
+import { SettingsView } from "@/components/screens/settings-view";
 export default async function Page({
   searchParams,
 }: {

@@ -27,7 +27,7 @@ export function AskView() {
   const [question, setQuestion] = useState(params.get("q") ?? "");
   const [pkg, setPackage] = useState<ContextPackage>();
   const previewAs = useUi((s) => s.previewAs);
-  const { runs, user } = useWorkspace();
+  const { runs, user, kps } = useWorkspace();
   const unavailable = Boolean(
     selectedId &&
     runtime.isSuccess &&
@@ -221,7 +221,11 @@ export function AskView() {
               onChange={(inputs) => rerun.mutate(inputs)}
               disabled={pending || blocked}
             />
-            <AnswerCard pkg={pkg} />
+            <AnswerCard
+              pkg={pkg}
+              knowledgeProducts={kps}
+              canOpenKnowledge={canAccess(user.roles, "knowledge")}
+            />
           </>
         )}
       </div>

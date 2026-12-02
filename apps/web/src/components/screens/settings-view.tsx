@@ -9,8 +9,8 @@ import type {
   EgressReconcileResult,
 } from "@/lib/contracts/models";
 import { api, json } from "@/lib/api/client";
-import { PageHeader } from "./page-header";
-import { ErrorState } from "./error-state";
+import { PageHeader } from "@/components/shared/page-header";
+import { ErrorState } from "@/components/shared/error-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/shared/panel";
@@ -76,6 +76,7 @@ export function SettingsView({ tab }: { tab: string }) {
       )}{" "}
       {!query.data ? (
         <div
+          role="status"
           aria-label="Loading configuration"
           className="h-60 animate-pulse rounded-lg bg-sunken"
         />

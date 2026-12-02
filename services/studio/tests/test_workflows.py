@@ -26,7 +26,9 @@ def workflow_store(tmp_path, monkeypatch):
                             document={"id":"ctx_workflow","pins":[]})
         version = VersionRecord(id="ctx_workflow@0.1.0", context_id=row.id, version="0.1.0", state="draft",
                                 revision=1, document=row.document, assembly={"proposals":[]})
-        db.add_all([actor,row,version])
+        settings = DocumentRecord(id="settings:defaults",kind="settings",object_id="defaults",domain="",
+                                  document={"agentsEnabled":True})
+        db.add_all([actor,row,version,settings])
     yield factory
     engine.dispose()
 
@@ -45,7 +47,7 @@ def test_job_and_event_roll_back_with_application_transaction(workflow_store):
                 db.get(User,"owner"),agent="mapping")
         db.rollback()
     with workflow_store() as db:
-        assert not list(db.scalars(select(DocumentRecord)))
+        assert not list(db.scalars(select(DocumentRecord).where(DocumentRecord.kind=="outbox")))
         assert not list(db.scalars(select(AgentEvent)))
 
 
@@ -187,3 +189,96 @@ def test_delayed_test_activity_refuses_a_changed_draft(workflow_store):
     assert failure.value.non_retryable
     with workflow_store() as db:
         assert db.get(VersionRecord,"ctx_workflow@0.1.0").assembly.get("tests") is None
+
+
+@pytest.mark.parametrize("change",["revoked","expired","password_change","role_revoked","inactive"])
+def test_progress_revalidates_open_stream_session_and_permissions(workflow_store,change):
+    from app.auth import digest
+    from app.db import LoginSession
+    from app.workflows.progress import page
+    session_hash = digest("synthetic-progress-session")
+    with workflow_store.begin() as db:
+        db.add(LoginSession(token_hash=session_hash,user_id="owner",expires_at="2040-01-01T00:00:00+00:00"))
+        db.add(AgentEvent(run_id="stream",context_id="ctx_workflow",version="0.1.0",kind="queued",document={"agent":"mapping"}))
+    payloads,finished = page(workflow_store,"stream",0,"owner",session_hash)
+    assert len(payloads)==1 and finished is False
+    with workflow_store.begin() as db:
+        session = db.get(LoginSession,session_hash)
+        user = db.get(User,"owner")
+        if change == "revoked":
+            db.delete(session)
+        elif change == "expired":
+            session.expires_at="2020-01-01T00:00:00+00:00"
+        elif change == "password_change":
+            user.must_change_password=True
+        elif change == "role_revoked":
+            user.roles=["asker"]
+        else:
+            user.active=False
+    assert page(workflow_store,"stream",0,"owner",session_hash) == ([],True)
+
+
+def test_agent_disabled_after_queue_cannot_generate_proposals(workflow_store):
+    job = queue(workflow_store)
+    with workflow_store.begin() as db:
+        db.get(DocumentRecord,"settings:defaults").document={"agentsEnabled":False}
+    with pytest.raises(ApplicationError) as failure:
+        propose_activity({"contextId":"ctx_workflow","version":"0.1.0","actorId":"owner", "agent":"mapping",
+                          "runId":job["id"],"workflowId":job["workflowId"]})
+    assert failure.value.type=="AgentsDisabled" and failure.value.non_retryable
+    with workflow_store() as db:
+        assert not db.get(VersionRecord,"ctx_workflow@0.1.0").assembly["proposals"]
+
+
+def test_retirement_delivery_retries_without_losing_intent_and_is_idempotent(workflow_store,monkeypatch):
+    import httpx
+
+    from app.db import AuditEvent
+    from app.workflows.activities import deliver_retirement_activity
+    monkeypatch.setenv("INTERNAL_SERVICE_TOKEN","synthetic-retirement-service-token")
+    with workflow_store.begin() as db:
+        db.add(DocumentRecord(id="retirements:ctx_workflow",kind="retirements",object_id="ctx_workflow",domain="HR",
+            document={"status":"pending","contextId":"ctx_workflow","reason":"Synthetic retirement","actor":"owner"}))
+    def unavailable(*_args,**_kwargs):
+        raise httpx.ConnectError("synthetic outage")
+    monkeypatch.setattr("app.application.lifecycle.httpx.post",unavailable)
+    job={"objectId":"ctx_workflow"}
+    with pytest.raises(ApplicationError) as failure:
+        deliver_retirement_activity(job)
+    assert not failure.value.non_retryable
+    with workflow_store() as db:
+        assert db.get(DocumentRecord,"retirements:ctx_workflow").document["status"]=="pending"
+        assert db.get(VersionRecord,"ctx_workflow@0.1.0").state=="draft"
+    calls=[]
+    def acknowledged(*_args,**kwargs):
+        calls.append(kwargs["json"])
+        return httpx.Response(200)
+    monkeypatch.setattr("app.application.lifecycle.httpx.post",acknowledged)
+    assert deliver_retirement_activity(job)["status"]=="delivered"
+    assert deliver_retirement_activity(job)["status"]=="delivered"
+    assert calls==[{"reason":"Synthetic retirement"}]
+    with workflow_store() as db:
+        assert db.get(VersionRecord,"ctx_workflow@0.1.0").state=="retired"
+        assert len(list(db.scalars(select(AuditEvent).where(AuditEvent.action=="context.retired"))))==1
+
+
+def test_pending_retirement_relay_uses_deterministic_id_without_business_reason(workflow_store):
+    with workflow_store.begin() as db:
+        db.add(DocumentRecord(id="retirements:ctx_workflow",kind="retirements",object_id="ctx_workflow",domain="HR",
+            document={"status":"pending","contextId":"ctx_workflow","reason":"PRIVATE_REASON","actor":"owner"}))
+    class Client:
+        fail=True
+        calls=[]
+        async def start_workflow(self,workflow,payload,**options):
+            self.calls.append((payload,options["id"]))
+            if self.fail:
+                raise ConnectionError("synthetic outage")
+    relay=OutboxRelay(workflow_store)
+    client=Client()
+    with pytest.raises(ConnectionError):
+        asyncio.run(relay.dispatch_once(client))
+    client.fail=False
+    assert asyncio.run(relay.dispatch_once(client))==1
+    assert client.calls[0][1]==client.calls[1][1]=="retirement-ctx_workflow"
+    assert client.calls[1][0]["objectId"]=="ctx_workflow"
+    assert "PRIVATE_REASON" not in str(client.calls)

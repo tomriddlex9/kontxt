@@ -39,6 +39,17 @@ jobs:
       - run: pnpm lint && pnpm typecheck && pnpm test && pnpm build
   studio:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: studio_ci
+          POSTGRES_PASSWORD: isolated_ci_only
+          POSTGRES_DB: context_studio
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U studio_ci -d context_studio"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -46,6 +57,8 @@ jobs:
       - run: uv sync --project services/studio --extra dev --frozen
       - run: uv run --project services/studio ruff check services/studio
       - run: uv run --project services/studio pytest services/studio/tests
+        env:
+          STUDIO_TEST_POSTGRES_URL: postgresql+psycopg://studio_ci:isolated_ci_only@localhost:5432/context_studio
   orchestrator:
     runs-on: ubuntu-latest
     steps:
@@ -87,20 +100,25 @@ jobs:
         run: docker compose --env-file .env -f infra/docker-compose.yml up -d
       - name: Wait for application services
         run: node tools/dev/wait-for-services.mjs http://localhost:13000/login http://localhost:28000/readyz http://localhost:28080/readyz
+      - name: Prepare signed synthetic Suggested handoff
+        env: { STUDIO_API_URL: "http://localhost:28000" }
+        run: node tools/dev/prepare-suggested.mjs
       - name: Production browser acceptance
         env:
           E2E_BASE_URL: http://localhost:13000
           STUDIO_API_URL: http://localhost:28000
           ORCHESTRATOR_URL: http://localhost:28080
+          E2E_STUDIO_URL: http://localhost:28000
+          E2E_RUNTIME_URL: http://localhost:28080
           E2E_MACHINE: "on"
           E2E_PRODUCTION: "on"
-        run: pnpm --filter @context-studio/web e2e acceptance.spec.ts assembly.spec.ts clients.spec.ts screens.spec.ts security.spec.ts smoke.spec.ts
+        run: pnpm --filter @context-studio/web e2e acceptance.spec.ts assembly.spec.ts clients.spec.ts screens.spec.ts security.spec.ts smoke.spec.ts mapping-sample.spec.ts proposal-change.spec.ts route-states.spec.ts
       - name: Start component workshop
         run: pnpm --filter @context-studio/web storybook --ci > .local/ci-storybook.log 2>&1 &
       - run: node tools/dev/wait-for-services.mjs http://localhost:6006
       - name: Component accessibility acceptance
         env: { STORYBOOK_URL: "http://localhost:6006" }
-        run: pnpm --filter @context-studio/web e2e storybook.spec.ts
+        run: pnpm --filter @context-studio/web e2e storybook.spec.ts storybook-audit.spec.ts --workers=1
       - name: Stop isolated containers
         if: always()
         run: docker compose --env-file .env -f infra/docker-compose.yml down

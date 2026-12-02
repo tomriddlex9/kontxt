@@ -8,10 +8,16 @@ import { Logo } from "@/components/shared/logo";
 import { adminNav, platformNav } from "./nav-items";
 import { useWorkspace } from "@/lib/hooks/use-workspace";
 import { canAccess } from "@/lib/permissions";
+import { PreviewAsMenu } from "./preview-as-menu";
+import { useUi } from "@/lib/store";
+import { useSignOut } from "@/lib/hooks/use-sign-out";
+import { ErrorState } from "@/components/shared/error-state";
 import { cn } from "@/lib/utils";
 
 export function MobileNav() {
-  const { user } = useWorkspace();
+  const { user, employees } = useWorkspace();
+  const { previewAs, setPreviewAs } = useUi();
+  const signOut = useSignOut();
   const [open, setOpen] = useState(false);
   const path = usePathname();
   return (
@@ -63,6 +69,36 @@ export function MobileNav() {
                 );
               })}
           </ul>
+          <div className="mt-6 space-y-3 border-t border-nav-line pt-4">
+            {user.roles.some((role) =>
+              ["admin", "domain_admin", "context_owner", "reviewer"].includes(
+                role,
+              ),
+            ) && (
+              <PreviewAsMenu
+                people={employees}
+                selectedId={previewAs}
+                onSelect={(id) => {
+                  setPreviewAs(id);
+                  setOpen(false);
+                }}
+              />
+            )}
+            <p className="text-xs text-nav-ink-2">{user.name}</p>
+            <button
+              disabled={signOut.isPending}
+              className="w-full rounded border border-nav-line px-3 py-2 text-sm"
+              onClick={() => signOut.mutate()}
+            >
+              Sign out
+            </button>
+            {signOut.error && (
+              <ErrorState
+                error={signOut.error}
+                retry={() => signOut.mutate()}
+              />
+            )}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

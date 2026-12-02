@@ -19,7 +19,7 @@ const LABELS: Record<string, string> = {
   settings: "Configuration",
   admin: "Admin",
   audit: "Access & audit",
-  build: "Assembly",
+  assemble: "Assembly",
 };
 
 function crumbs(

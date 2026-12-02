@@ -19,8 +19,9 @@ import { Panel, PanelHeader } from "@/components/shared/panel";
 import { EngineerOnly, Code } from "@/components/shared/engineer";
 import { ErrorState } from "@/components/shared/error-state";
 import { LifecycleActions } from "./lifecycle-actions";
+import { TrustChips } from "./trust-chips";
+import { VersionRail } from "./version-rail";
 import { LogicFlow } from "./logic-flow";
-import { formatDate } from "@/lib/format";
 export function ContextDetail({ context }: { context: Context }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -157,13 +158,7 @@ export function ContextDetail({ context }: { context: Context }) {
         {(query.error || edit.error || lifecycle.error) && (
           <ErrorState error={query.error ?? edit.error ?? lifecycle.error} />
         )}
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Badge>
-            {d.examples.pass}/{d.examples.total} examples pass
-          </Badge>
-          <Badge>{d.pins.length} KPs pinned</Badge>
-          <Badge>Review by {formatDate(d.reviewBy)}</Badge>
-        </div>
+        <TrustChips context={d} />
         {d.needsAttention && (
           <div className="mt-4 rounded border border-warn/30 bg-warn-wash p-3 text-sm">
             {d.needsAttention}
@@ -286,7 +281,10 @@ export function ContextDetail({ context }: { context: Context }) {
                             className="flex justify-between p-4 text-sm"
                           >
                             <span>{r.question}</span>
-                            <OutcomePill outcome={r.outcome} />
+                            <OutcomePill
+                              outcome={r.outcome}
+                              status={r.outcomeStatus}
+                            />
                           </Link>
                         </li>
                       ))}
@@ -321,22 +319,11 @@ export function ContextDetail({ context }: { context: Context }) {
             </TabsContent>
           </Tabs>
           <aside className="space-y-4">
-            <Panel className="p-4">
-              <h2 className="text-sm font-semibold">Versions</h2>
-              <ul className="mt-3 space-y-2">
-                {detail?.versions.map((v) => (
-                  <li key={v.version}>
-                    <Link
-                      className="text-sm underline"
-                      href={`?v=${v.version}&tab=${tab}`}
-                    >
-                      v{v.version} · {v.state.replaceAll("_", " ")}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              {!detail && <p className="mt-2 text-sm">v{d.version}</p>}
-            </Panel>
+            <VersionRail
+              versions={detail?.versions}
+              current={d.version}
+              tab={tab}
+            />
             <EngineerOnly>
               <Panel className="p-4">
                 <h2 className="text-sm font-semibold">Identity</h2>

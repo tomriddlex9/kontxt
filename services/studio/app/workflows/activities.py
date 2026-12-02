@@ -28,6 +28,10 @@ def terminal(db, run_id, kind):
 
 
 def draft(db, job):
+    configuration = document(db,"settings","defaults")
+    if not configuration or not configuration.document.get("agentsEnabled",False):
+        raise ApplicationError("Assembly agents are disabled in the current configuration",
+                               type="AgentsDisabled",non_retryable=True)
     row = db.scalar(select(ContextRecord).where(ContextRecord.id == job["contextId"]).with_for_update())
     version = db.scalar(select(VersionRecord).where(VersionRecord.context_id == job["contextId"],
                         VersionRecord.version == job["version"]).with_for_update())
@@ -156,7 +160,7 @@ def prepare_egress(job: dict) -> dict | None:
                 return None
             existing = document(db, "workflow_results", job["workflowId"])
             if existing:
-                return existing.document
+                return None if existing.document.get("skipped") else existing.document
             data = event["data"]
             owner = db.scalar(select(User).where(User.email == "owner@context.local", User.active.is_(True)))
             domain = event_record.domain
@@ -165,10 +169,11 @@ def prepare_egress(job: dict) -> dict | None:
                                        type="PermissionRevoked", non_retryable=True)
             if event["type"] == "handoff.created":
                 link = document(db, "handoffs", event["id"])
-                row = db.get(ContextRecord, link.document["contextId"]) if link else None
+                row = db.scalar(select(ContextRecord).where(ContextRecord.id==link.document["contextId"]).with_for_update()) if link else None
                 if row is None:
                     return None
-                version = db.get(VersionRecord, f"{row.id}@{row.current_version}")
+                version = db.scalar(select(VersionRecord).where(
+                    VersionRecord.id==f"{row.id}@{row.current_version}").with_for_update())
             else:
                 kp = data["kp"]
                 value = {"id": identity("ctx_"), "name": "Apply " + kp["name"],
@@ -186,6 +191,23 @@ def prepare_egress(job: dict) -> dict | None:
                 version = VersionRecord(id=f"{row.id}@0.1.0", context_id=row.id, version="0.1.0", state="suggested",
                                         revision=1, document=value, assembly=initial_assembly(db, value))
                 db.add(version)
+            configuration = document(db,"settings","defaults")
+            if not configuration or not configuration.document.get("agentsEnabled",False):
+                put_document(db,"workflow_results",job["workflowId"],
+                    {"contextId":row.id,"skipped":"agents_disabled"},domain,owner.id)
+                audit(db,"workflow","egress.assembly_skipped",row.id,domain,{"reason":"agents_disabled"})
+                return None
+            if event["type"]=="handoff.created" and version.state=="suggested" and version.revision==1:
+                from app.application.templates import match_handoff_template
+                profile=match_handoff_template(Settings.from_env(),version.document["pins"],domain)
+                if profile:
+                    version.document={**version.document,"dataProducts":profile["dataProducts"],
+                        "suggestedReason":"Explicit signed policy pins match an authored local template. Review every rule, mapping and example before publication."}
+                    steps=copy.deepcopy(version.assembly.get("steps",{}))
+                    steps.setdefault("describe",{})["templateId"]=profile["templateId"]
+                    version.assembly={**version.assembly,"steps":steps,"examples":profile["examples"]}
+                    row.document=copy.deepcopy(version.document)
+                    audit(db,"workflow","egress.template_proposed",row.id,domain,{"templateId":profile["templateId"]})
             run_id = identity("ar_")
             result = {"contextId": row.id, "version": version.version, "actorId": owner.id,
                       "runId": run_id, "agent": "assembly", "workflowId": job["workflowId"]+"-assembly"}
@@ -240,6 +262,25 @@ def deliver_publication(job: dict) -> dict:
             audit(db,intent["actor"],"context.published",f"{row.id}@{version.version}",row.domain,
                   {"manifestHash":intent["manifest"]["manifest_hash"],"recovered":True})
             return {"status":"delivered"}
+    finally:
+        engine.dispose()
+
+
+@activity.defn(name="studio.deliver_retirement")
+def deliver_retirement_activity(job: dict) -> dict:
+    from fastapi import HTTPException
+
+    from app.application.lifecycle import deliver_retirement
+    settings = Settings.from_env()
+    engine,sessions = factory()
+    try:
+        with sessions.begin() as db:
+            trusted(db)
+            return deliver_retirement(db,settings,job["objectId"])
+    except HTTPException as error:
+        raise ApplicationError("The saved retirement is waiting for runtime acknowledgement",
+            type="RetirementUnavailable" if error.status_code < 500 else "RuntimeUnavailable",
+            non_retryable=error.status_code < 500) from None
     finally:
         engine.dispose()
 

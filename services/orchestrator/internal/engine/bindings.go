@@ -37,6 +37,9 @@ func requiredFields(m manifest.Manifest) map[string][]string {
 	return fields
 }
 func bind(m manifest.Manifest, results []gateway.Result, req Request, today string, now time.Time) (rules.Vars, []Missing, []Fact) {
+	return bindBindings(m.Bindings, results, req, today, now)
+}
+func bindBindings(bindings []manifest.Binding, results []gateway.Result, req Request, today string, now time.Time) (rules.Vars, []Missing, []Fact) {
 	bySource := map[string]gateway.Result{}
 	for _, r := range results {
 		bySource[r.Source] = r
@@ -44,7 +47,7 @@ func bind(m manifest.Manifest, results []gateway.Result, req Request, today stri
 	vars := rules.Vars{"employee": {}, "leave": {}, "request": {}, "remote": {}, "device": {}}
 	missing := []Missing{}
 	facts := []Fact{}
-	for _, b := range m.Bindings {
+	for _, b := range bindings {
 		var value any
 		source := b.Source
 		asof := now

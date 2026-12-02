@@ -7,6 +7,7 @@ import type {
   AccessRequest,
 } from "../src/lib/contracts/models";
 const password = process.env.E2E_PASSWORD;
+const suggestedId = process.env.E2E_SUGGESTED_CONTEXT_ID;
 const machineFlow = process.env.E2E_MACHINE === "on";
 async function privateJson(
   response: Response,
@@ -108,7 +109,7 @@ test.describe("governed Assembly", () => {
     !password,
     "Set E2E_PASSWORD to the local seeded account password.",
   );
-  test("template draft passes all six steps, scoped approvals and publication", async ({
+  test(`${suggestedId ? "signed Suggested" : "template"} draft passes all six steps, scoped approvals and publication`, async ({
     browser,
   }) => {
     test.setTimeout(180000);
@@ -119,17 +120,41 @@ test.describe("governed Assembly", () => {
       ? await login(browser, "admin@context.local")
       : undefined;
     const page = owner.page;
-    await page
-      .getByRole("button", { name: "Create Context", exact: true })
-      .click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: /Use a template/ }).click();
-    await dialog
-      .getByLabel("Template", { exact: true })
-      .selectOption("ctx_wfa");
-    await dialog.getByRole("button", { name: "Create draft" }).click();
-    await expect(page).toHaveURL(/\/contexts\/ctx_[^/]+\/assemble/);
-    const id = page.url().split("/contexts/")[1].split("/")[0];
+    let id: string;
+    if (suggestedId) {
+      await page.goto("/contexts");
+      const response = await page.request.get(`/api/contexts/${suggestedId}`);
+      expect(response.ok()).toBeTruthy();
+      const detail = await response.json();
+      expect(detail.state).toBe("suggested");
+      expect(detail.suggestedFrom).toBe("handoff");
+      expect(detail.assembly.describeAccepted).toBe(false);
+      expect(detail.assembly.confirmedRules).toEqual([]);
+      expect(detail.assembly.tests).toBeNull();
+      expect(detail.assembly.approvals).toEqual([]);
+      expect(
+        detail.assembly.proposals.every(
+          (proposal: { outcome?: string }) => proposal.outcome === "open",
+        ),
+      ).toBe(true);
+      await page
+        .locator(`a[href="/contexts/${suggestedId}/assemble"]`)
+        .filter({ hasText: "Review draft" })
+        .click();
+      id = suggestedId;
+    } else {
+      await page
+        .getByRole("button", { name: "Create Context", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: /Use a template/ }).click();
+      await dialog
+        .getByLabel("Template", { exact: true })
+        .selectOption("ctx_wfa");
+      await dialog.getByRole("button", { name: "Create draft" }).click();
+      await expect(page).toHaveURL(/\/contexts\/ctx_[^/]+\/assemble/);
+      id = page.url().split("/contexts/")[1].split("/")[0];
+    }
     const machine = administrator
       ? await provision(administrator.page, id)
       : undefined;
@@ -208,6 +233,87 @@ test.describe("governed Assembly", () => {
       );
     }
     await page.reload();
+    await page.getByText("Edit mappings as a table", { exact: true }).click();
+    const sampleBefore = await (
+      await page.request.get(`/api/contexts/${id}`)
+    ).json();
+    for (const sampleCase of [
+      {
+        term: "g_balance",
+        candidate: "leave.leave_balance.pl_balance",
+        employee: "E1042",
+        result: "Resolved sample",
+        value: "Value: 18",
+      },
+      {
+        term: "g_balance",
+        candidate: "question",
+        employee: "E1042",
+        result: "Resolved sample",
+        value: "Value: 0",
+      },
+      {
+        term: "g_cert",
+        candidate: "hris.employee.full_name",
+        employee: "E1042",
+        result: "Resolved sample · personal data masked",
+        value: "[Masked personal data]",
+      },
+      {
+        term: "g_vpn",
+        candidate: "device.device.vpn_enrolled",
+        employee: "E1301",
+        result: "Sample fact missing",
+      },
+    ]) {
+      await page
+        .locator(`[data-readiness-target="mapping:${sampleCase.term}"]`)
+        .click();
+      const sampleRegion = page.getByRole("region", {
+        name: /^Sample test for/,
+      });
+      await sampleRegion
+        .getByLabel("Candidate mapping to test", { exact: true })
+        .selectOption(sampleCase.candidate);
+      await sampleRegion
+        .getByLabel("Synthetic employee", { exact: true })
+        .selectOption(sampleCase.employee);
+      if (sampleCase.candidate === "question")
+        await sampleRegion
+          .getByLabel("Provided test value", { exact: true })
+          .fill("0");
+      const sampled = page.waitForResponse((response) =>
+        response.url().includes(`/bindings/${sampleCase.term}:sample`),
+      );
+      await sampleRegion
+        .getByRole("button", { name: "Test on a sample", exact: true })
+        .click();
+      const sampleResponse = await sampled;
+      expect(sampleResponse.ok()).toBe(true);
+      const sampleMetadata = await sampleResponse.json();
+      expect({
+        available: sampleMetadata.available,
+        masked: sampleMetadata.masked,
+        reason: sampleMetadata.reason ?? null,
+      }).toEqual({
+        available: sampleCase.result !== "Sample fact missing",
+        masked: sampleCase.term === "g_cert",
+        reason: sampleCase.result === "Sample fact missing" ? "missing" : null,
+      });
+      await expect(
+        sampleRegion.getByText(sampleCase.result, { exact: true }),
+      ).toBeVisible();
+      if (sampleCase.value)
+        await expect(sampleRegion).toContainText(sampleCase.value);
+    }
+    const sampleAfter = await (
+      await page.request.get(`/api/contexts/${id}`)
+    ).json();
+    expect(sampleAfter.assembly.revision).toBe(sampleBefore.assembly.revision);
+    expect(sampleAfter.assembly.mappings).toEqual(
+      sampleBefore.assembly.mappings,
+    );
+    expect(sampleAfter.assembly.tests).toEqual(sampleBefore.assembly.tests);
     await page.getByRole("button", { name: /^4 Logic/ }).click();
     await page
       .getByLabel("Reason for policy precedence")
@@ -246,6 +352,30 @@ test.describe("governed Assembly", () => {
       page.getByText("Coverage: Complete", { exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: /^6 Publish/ }).click();
+    await save(page, () =>
+      page
+        .getByRole("button", { name: "Send for approval", exact: true })
+        .click(),
+    );
+    const beforeWithdraw = await (
+      await page.request.get(`/api/contexts/${id}`)
+    ).json();
+    await page
+      .getByLabel("Reason for returning to draft")
+      .fill("Review the exact version again before publication.");
+    const withdrawn = page.waitForResponse((response) =>
+      response.url().includes(":withdraw"),
+    );
+    await page
+      .getByRole("button", { name: "Return to draft", exact: true })
+      .click();
+    expect((await withdrawn).ok()).toBe(true);
+    const afterWithdraw = await (
+      await page.request.get(`/api/contexts/${id}`)
+    ).json();
+    expect(afterWithdraw.state).toBe("draft");
+    expect(afterWithdraw.assembly.approvals).toEqual([]);
+    expect(afterWithdraw.assembly.tests).toEqual(beforeWithdraw.assembly.tests);
     await save(page, () =>
       page
         .getByRole("button", { name: "Send for approval", exact: true })
@@ -313,20 +443,37 @@ test.describe("governed Assembly", () => {
     expect(publication.ok(), await publication.text()).toBeTruthy();
     await page.goto(`/contexts/${id}`);
     await page.getByRole("link", { name: "Try it", exact: true }).click();
-    await page
-      .getByLabel("Your question")
-      .fill(
+    for (const [question, expected] of [
+      [
         "Can Priya take 5 days leave from 14 Dec then work from Dubai for 10 days?",
+        "Yes",
+      ],
+      [
+        "Can Rahul take 5 days leave from 14 Dec then work from Dubai for 12 days?",
+        "No",
+      ],
+      [
+        "Can Arjun take 2 days leave from 14 Dec then work from Singapore for 5 days?",
+        "No",
+      ],
+      [
+        "Can Meera take 5 days leave from 14 Dec then work from London for 8 days?",
+        "Can't decide",
+      ],
+    ]) {
+      await page.getByLabel("Your question").fill(question);
+      const answer = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/ask") &&
+          response.request().method() === "POST",
       );
-    const answer = page.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/ask") &&
-        response.request().method() === "POST",
-    );
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
-    const answerResponse = await answer;
-    expect(answerResponse.ok(), await answerResponse.text()).toBeTruthy();
-    await expect(page.locator("article h2")).toContainText("Yes");
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      const answerResponse = await answer;
+      expect(answerResponse.ok()).toBeTruthy();
+      const packageData = await answerResponse.json();
+      expect(packageData.context.id).toBe(id);
+      await expect(page.locator("article h2")).toContainText(expected);
+    }
     if (machine && administrator) {
       const studio = process.env.E2E_STUDIO_URL ?? "http://localhost:18000";
       const runtime = process.env.E2E_RUNTIME_URL ?? "http://localhost:18080";

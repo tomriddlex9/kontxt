@@ -28,6 +28,7 @@ def install_catalog_routes(app, get_db, get_user, add_inbox):
             )
 
     def product_write(body, db, user, product_id=None):
+        validate("DataProductWrite", body)
         if set(body) - {"product", "domain", "ownerId"}:
             fail(422, "invalid_catalog_request", "Provide product metadata, domain and its data owner")
         value = validate("DataProduct", body.get("product", {}))
@@ -70,6 +71,9 @@ def install_catalog_routes(app, get_db, get_user, add_inbox):
                     )
                 ):
                     if value["id"] in version.document.get("dataProducts", []):
+                        if version.state != "needs_attention":
+                            audit(db, user.id, "context.catalog_attention_marked", version.id, row.domain,
+                                  {"productId": value["id"]})
                         version.state = "needs_attention"
                         add_inbox(
                             db,
@@ -108,6 +112,7 @@ def install_catalog_routes(app, get_db, get_user, add_inbox):
         return product_write(body, db, user, product_id)
 
     def glossary_write(body, db, user, term_id=None):
+        validate("GlossaryWrite", body)
         if set(body) - {"term", "domain"}:
             fail(422, "invalid_glossary_request", "Provide a glossary term and its domain")
         value = validate("GlossaryTerm", body.get("term", {}))

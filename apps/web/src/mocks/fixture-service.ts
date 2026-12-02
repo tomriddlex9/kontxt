@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 /** Explicit development fixtures. This adapter never runs in production and never evaluates policy rules. */
 import { http, HttpResponse } from "msw";
+import { projectAssemblyPatch } from "@/lib/api/assembly-patch";
 import { z } from "zod";
 import seed from "./fixtures/demo.json";
 import {
@@ -18,6 +19,10 @@ import {
   GlossaryWriteSchema,
   CreateApiClientSchema,
   UpdateApiClientSchema,
+  ProposalChangeSchema,
+  MappingSchema,
+  ManifestRuleSchema,
+  MappingSampleRequestSchema,
 } from "@/lib/contracts/schemas";
 import type {
   AppUser,
@@ -253,7 +258,6 @@ function readiness(context: ContextDetail): Readiness {
     for (const rule of kp?.rules ?? [])
       if (
         pin.ruleIds.includes(rule.id) &&
-        rule.compile !== "confirmed" &&
         !a.confirmedRules.includes(`${pin.kpId}:${rule.id}`)
       )
         add(
@@ -282,8 +286,13 @@ function readiness(context: ContextDetail): Readiness {
       );
   }
   if (a.conflict === null) add("conflict", "logic", "Record policy precedence");
-  if (!a.tests)
-    add("tests", "test", "Run the authored fixture examples", "Run examples");
+  if (!a.tests || a.tests.pass !== a.tests.total || !a.tests.coverage.complete)
+    add(
+      "tests",
+      "test",
+      "Run and pass the complete recorded fixture cases",
+      "Run examples",
+    );
   return { ready: blockers.length === 0, blockers };
 }
 // Next development can load route and RSC modules in separate realms. A local,
@@ -465,7 +474,13 @@ export const fixtureServiceHandlers = [
     }
     if (path.startsWith("data-products/") && method === "GET") {
       const product = products.find((p) => p.id === path.split("/")[1]);
-      return product ? response(product) : fail("Data product not found.", 404);
+      return product
+        ? response(
+            path.endsWith("/fields")
+              ? product.tables.flatMap((table) => table.fields)
+              : product,
+          )
+        : fail("Data product not found.", 404);
     }
     if (path === "glossary" && method === "GET") return response(glossary);
     if (
@@ -960,6 +975,149 @@ export const fixtureServiceHandlers = [
       if (method !== "GET" && !manager(user))
         return fail("A Context owner is required.");
       if (path.endsWith("/readiness")) return response(readiness(context));
+      if (path.includes("/bindings/") && path.endsWith(":sample")) {
+        const parsed = MappingSampleRequestSchema.safeParse(body);
+        if (!parsed.success)
+          return fail("Provide a typed mapping sample request.", 422);
+        const termId = path.split("/bindings/")[1].split(":")[0];
+        const term = glossary.find((term) => term.id === termId);
+        const person = employees.find(
+          (person) => person.id === parsed.data.employeeId,
+        );
+        if (
+          !manager(user) ||
+          !term ||
+          !Object.hasOwn(context.assembly.mappings, termId) ||
+          !person
+        )
+          return fail("Use a scoped Context term and synthetic employee.", 403);
+        const target = parsed.data.target;
+        let value: unknown = null;
+        let source = "Provided test input";
+        let masked = false;
+        if (target.kind === "none")
+          return fail("Choose a candidate mapping before testing.", 422);
+        if (target.kind === "question") {
+          value = parsed.data.input;
+          const valid =
+            term.type === "number"
+              ? typeof value === "number" && Number.isFinite(value)
+              : term.type === "bool"
+                ? typeof value === "boolean"
+                : typeof value === "string" && value.length > 0;
+          if (!valid)
+            return response({
+              termId,
+              employeeId: person.id,
+              source,
+              available: false,
+              value: null,
+              masked: false,
+              cached: false,
+              reason: "invalid_input",
+            });
+        } else {
+          const fieldId =
+            target.kind === "field" ? target.fieldId : target.from;
+          const product = products.find((product) =>
+            product.tables.some((table) =>
+              table.fields.some((field) => field.id === fieldId),
+            ),
+          );
+          const field = product?.tables
+            .flatMap((table) => table.fields)
+            .find((field) => field.id === fieldId);
+          if (!product || !field || !context.dataProducts.includes(product.id))
+            return fail(
+              "Select a field from this Context's declared data products.",
+              422,
+            );
+          if (
+            !["granted", "test"].includes(product.access) &&
+            context.assembly.accessGrants[product.id]?.test !== "granted"
+          )
+            return fail(
+              "Request scoped test access from the data owner before testing this source.",
+              403,
+            );
+          if (target.kind === "field" && field.type !== term.type)
+            return fail(
+              "The selected field type does not match this business term.",
+              422,
+            );
+          source = `Recorded MSW test fixture · ${product.name}`;
+          const recorded: Record<string, unknown> = {
+            "hris.employee.employee_id": person.id,
+            "hris.employee.full_name": person.name,
+            "hris.employee.date_of_joining": person.dateOfJoining,
+            "hris.employee.employment_type": person.employmentType,
+            "leave.leave_balance.employee_id": person.id,
+            "leave.leave_balance.pl_balance": person.plBalance,
+            "remote.remote_days.days_used": person.remoteDaysUsed,
+            "device.device.assigned_to": person.id,
+            "device.device.vpn_enrolled": person.laptopVpn,
+          };
+          if (target.kind === "derived") {
+            if (
+              target.from !== "hris.employee.date_of_joining" ||
+              ![
+                "days_since(hris.employee.date_of_joining)",
+                "today - date_of_joining",
+              ].includes(target.expr)
+            )
+              return fail(
+                "No recorded fixture supports this derived candidate. Use integrated services.",
+                422,
+              );
+            value = person.serviceDays;
+          } else value = recorded[fieldId] ?? null;
+          masked = Boolean(field.pii && target.kind === "field");
+        }
+        const available = value !== null && value !== undefined;
+        return response({
+          termId,
+          employeeId: person.id,
+          source,
+          available,
+          value: available ? (masked ? "[Masked personal data]" : value) : null,
+          masked: available && masked,
+          asOf: new Date().toISOString(),
+          cached: false,
+          ...(!available ? { reason: "missing" } : {}),
+        });
+      }
+      if (path.endsWith("/bindings")) {
+        if (method === "GET")
+          return response(Object.values(context.assembly.mappings));
+        if (method === "PUT") {
+          if (
+            ["live", "expiring", "in_review", "retired"].includes(context.state)
+          )
+            return fail("Open an editable working copy.", 409);
+          const parsed = MappingSchema.array().safeParse(body.bindings);
+          if (!parsed.success) return fail("Provide valid mappings.", 422);
+          if (body.revision && body.revision !== context.assembly.revision)
+            return fail("Refresh this changed working copy.", 409);
+          if (
+            new Set(parsed.data.map((mapping) => mapping.termId)).size !==
+            parsed.data.length
+          )
+            return fail("Provide one mapping per term.", 422);
+          context.assembly.mappings = Object.fromEntries(
+            parsed.data.map((mapping) => [mapping.termId, mapping]),
+          );
+          context.assembly.revision++;
+          context.assembly.tests = null;
+          context.assembly.approvals = [];
+          return response(context);
+        }
+      }
+      if (path.endsWith("/manifest"))
+        return fail(
+          "This recorded fixture version has no signed published Manifest. Use integrated services for signed artifacts.",
+          404,
+        );
+
       if (path.includes("/access/") && path.endsWith(":decide")) {
         if (!user.roles.includes("data_owner"))
           return fail("Only the data owner can grant access.");
@@ -971,23 +1129,65 @@ export const fixtureServiceHandlers = [
         return response(context);
       }
       if (path.endsWith("/tests:run")) {
-        const examples = context.assembly.examples;
-        context.assembly.tests = {
-          pass: examples.length,
-          total: examples.length,
-          results: examples.map((e) => ({
-            ...e,
-            actual: e.expected,
-            actualStatus: e.expectedStatus,
-            actualUnit: e.expectedUnit,
-            pass: true,
+        const cases = context.assembly.examples;
+        const stable = (value: unknown): string => {
+          if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+          if (value && typeof value === "object")
+            return `{${Object.entries(value)
+              .sort(([left], [right]) => left.localeCompare(right))
+              .map(([key, entry]) => `${JSON.stringify(key)}:${stable(entry)}`)
+              .join(",")}}`;
+          return JSON.stringify(value);
+        };
+        const baseline = seed.contexts.find(
+          (candidate) => stable(candidate.pins) === stable(context.pins),
+        );
+        const recorded = baseline ? (authored[baseline.id] ?? []) : [];
+        const results = cases.map((example) => {
+          const golden = recorded.find(
+            (entry) => stable(entry.input) === stable(example.input),
+          );
+          return {
+            ...example,
+            actual: golden?.expected ?? null,
+            actualStatus: golden?.expectedStatus,
+            actualUnit: golden?.expectedUnit,
+            pass: Boolean(
+              golden &&
+              stable(golden.expected) === stable(example.expected) &&
+              golden.expectedStatus === example.expectedStatus &&
+              golden.expectedUnit === example.expectedUnit,
+            ),
             ms: 0,
-            headline: "Recorded MSW test fixture",
-          })),
+            headline: golden
+              ? "Recorded synthetic fixture response; no policy execution"
+              : "No recorded response for this input; use integrated services",
+          };
+        });
+        const complete =
+          recorded.length > 0 &&
+          recorded.every((golden) =>
+            cases.some(
+              (example) => stable(example.input) === stable(golden.input),
+            ),
+          ) &&
+          results.every((result) => result.pass);
+        context.assembly.tests = {
+          pass: results.filter((result) => result.pass).length,
+          total: cases.length,
+          results,
           coverage: {
-            complete: true,
-            rules: { fixture_rule: ["met", "not_met"] },
-            outcomes: { yes_with_conditions: 2, no: 2, cant_decide: 2 },
+            complete,
+            rules: {},
+            outcomes: Object.fromEntries(
+              [...new Set(results.map((result) => String(result.actual)))].map(
+                (value) => [
+                  value,
+                  results.filter((result) => String(result.actual) === value)
+                    .length,
+                ],
+              ),
+            ),
           },
           artifactHash: `fixture:${context.assembly.revision}`,
         };
@@ -1073,6 +1273,23 @@ export const fixtureServiceHandlers = [
         if (index >= 0) runtimeCatalog.splice(index, 1);
         return response(context);
       }
+      if (path.endsWith(":withdraw")) {
+        if (context.state !== "in_review" || !String(body.reason ?? "").trim())
+          return fail(
+            "Provide a reason for returning an awaiting-review version to draft.",
+            409,
+          );
+        context.state = "draft";
+        context.assembly.submitted = false;
+        context.assembly.approvals = [];
+        for (let index = approvals.length - 1; index >= 0; index--)
+          if (
+            approvals[index].contextId === context.id &&
+            approvals[index].version === context.version
+          )
+            approvals.splice(index, 1);
+        return response(context);
+      }
       if (path.endsWith(":working-copy")) {
         context.state = "draft";
         context.version = `${context.version.split(".")[0]}.${Number(context.version.split(".")[1]) + 1}.0`;
@@ -1087,11 +1304,80 @@ export const fixtureServiceHandlers = [
           id: uid("proposal"),
           agent,
           subject: context.id,
-          payload: {},
+          payload:
+            agent === "intent"
+              ? {
+                  step: "describe",
+                  patch: {
+                    name: context.name,
+                    question: context.question,
+                    sampleQuestions: [context.question],
+                    describeAccepted: true,
+                  },
+                }
+              : agent === "knowledge"
+                ? {
+                    step: "knowledge",
+                    patch: { pins: structuredClone(context.pins) },
+                  }
+                : agent === "mapping"
+                  ? {
+                      kind: "mapping",
+                      mapping: structuredClone(
+                        Object.values(context.assembly.mappings)[0],
+                      ),
+                    }
+                  : agent === "logic"
+                    ? { step: "logic", patch: { chainAccepted: true } }
+                    : agent === "test"
+                      ? {
+                          step: "test",
+                          patch: {
+                            examples: structuredClone(
+                              context.assembly.examples,
+                            ),
+                          },
+                        }
+                      : {
+                          kind: "review_summary",
+                          summary: { context: context.name },
+                        },
           reason: "Recorded development proposal fixture",
           confidence: "medium",
           outcome: "open",
         };
+        if (agent === "mapping") {
+          const mapping = MappingSchema.safeParse(proposal.payload.mapping);
+          if (mapping.success) proposal.subject = mapping.data.termId;
+          else
+            proposal.payload = {
+              kind: "review_summary",
+              summary: "No mapping fixture is available.",
+            };
+        }
+        if (agent === "rule_compiler") {
+          const pin = context.pins.find((pin) => pin.ruleIds.length);
+          const kp = pin
+            ? seed.kpVersions.find(
+                (kp) => kp.id === pin.kpId && kp.version === pin.version,
+              )
+            : undefined;
+          const rule = kp?.rules.find((rule) => pin?.ruleIds.includes(rule.id));
+          proposal.subject =
+            pin && rule ? `${pin.kpId}:${rule.id}` : context.id;
+          proposal.payload =
+            pin && rule && rule.cel
+              ? {
+                  kind: "compiled_rule",
+                  cel: rule.cel,
+                  source: {
+                    kpId: pin.kpId,
+                    version: pin.version,
+                    ruleId: rule.id,
+                  },
+                }
+              : { kind: "compilation_required" };
+        }
         context.assembly.proposals.push(proposal);
         const id = uid("agent");
         agentRuns.push({
@@ -1112,6 +1398,13 @@ export const fixtureServiceHandlers = [
         });
       }
       if (method === "PATCH") {
+        if (
+          ["live", "expiring", "in_review", "retired"].includes(context.state)
+        )
+          return fail(
+            "Open an editable working copy before changing this artifact.",
+            409,
+          );
         const patch = (body.patch as Record<string, unknown>) ?? {};
         if (body.revision && body.revision !== context.assembly.revision)
           return fail("Refresh this changed working copy.", 409);
@@ -1157,9 +1450,133 @@ export const fixtureServiceHandlers = [
       );
       const proposal = context?.assembly.proposals.find((p) => p.id === id);
       if (!proposal) return fail("Proposal not found.", 404);
-      proposal.outcome = path.endsWith(":reject") ? "rejected" : "accepted";
-      if (proposal.outcome === "accepted")
-        context!.assembly.describeAccepted = true;
+      if (
+        !manager(user) ||
+        !context ||
+        ["live", "expiring", "in_review", "retired"].includes(context.state)
+      )
+        return fail(
+          "Open an editable working copy before reviewing proposals.",
+          409,
+        );
+      if (proposal.outcome !== "open")
+        return fail("This proposal was already reviewed.", 409);
+      if (path.endsWith(":reject")) {
+        proposal.outcome = "rejected";
+        return response(proposal);
+      }
+      let step = proposal.payload.step as
+        import("@/lib/contracts/models").Blocker["step"] | undefined;
+      let patch = proposal.payload.patch as Record<string, unknown> | undefined;
+      let amendment:
+        import("@/lib/contracts/models").ProposalChange | undefined;
+      if (path.endsWith(":change")) {
+        const parsed = ProposalChangeSchema.safeParse(body);
+        if (!parsed.success)
+          return fail("Provide a validated proposal change.", 422);
+        amendment = parsed.data;
+        if (amendment.revision !== context.assembly.revision)
+          return fail("Refresh the changed working copy.", 409);
+        if (proposal.payload.kind === "mapping") {
+          const mappings = amendment.patch.mappings as
+            Record<string, unknown> | undefined;
+          if (
+            amendment.step !== "data" ||
+            Object.keys(amendment.patch).some((key) => key !== "mappings") ||
+            !mappings ||
+            Object.keys(mappings).some((key) => key !== proposal.subject)
+          )
+            return fail("Change only this proposal's mapping.", 422);
+          const mapping = MappingSchema.safeParse(mappings[proposal.subject]);
+          if (!mapping.success || mapping.data.termId !== proposal.subject)
+            return fail("Provide the proposed term's mapping.", 422);
+          patch = {
+            mappings: {
+              ...context.assembly.mappings,
+              [proposal.subject]: mapping.data,
+            },
+          };
+        } else if (proposal.payload.kind === "compiled_rule") {
+          const rules = ManifestRuleSchema.array().safeParse(
+            amendment.patch.compiledRules,
+          );
+          const source = proposal.payload.source as {
+            kpId: string;
+            version: string;
+            ruleId: string;
+          };
+          if (
+            amendment.step !== "knowledge" ||
+            Object.keys(amendment.patch).some(
+              (key) => key !== "compiledRules",
+            ) ||
+            !rules.success ||
+            rules.data.length !== 1 ||
+            rules.data[0].kp !== source.kpId ||
+            rules.data[0].kp_version !== source.version ||
+            rules.data[0].source_rule_id !== source.ruleId
+          )
+            return fail("Change only the exact pinned source rule.", 422);
+          const existing = ManifestRuleSchema.array().safeParse(
+            context.assembly.steps.knowledge?.compiledRules,
+          );
+          patch = {
+            compiledRules: [
+              ...(existing.success
+                ? existing.data.filter((rule) => rule.id !== rules.data[0].id)
+                : []),
+              rules.data[0],
+            ],
+          };
+        } else {
+          if (
+            amendment.step !== step ||
+            !patch ||
+            Object.keys(amendment.patch).some((key) => !(key in patch!))
+          )
+            return fail("Change only fields offered by this proposal.", 422);
+          patch = amendment.patch;
+        }
+        step = amendment.step;
+      } else if (proposal.payload.kind === "mapping") {
+        const mapping = MappingSchema.safeParse(proposal.payload.mapping);
+        if (!mapping.success || mapping.data.target.kind === "none")
+          return fail("Choose a source before accepting this mapping.", 422);
+        step = "data";
+        patch = {
+          mappings: {
+            ...context.assembly.mappings,
+            [mapping.data.termId]: { ...mapping.data, status: "confirmed" },
+          },
+        };
+      }
+      if (!amendment && proposal.payload.kind === "compilation_required")
+        return fail(
+          "Supply and test the exact rule before confirming it.",
+          422,
+        );
+      if (!amendment && proposal.payload.kind === "compiled_rule") {
+        step = "knowledge";
+        patch = {
+          confirmedRules: [
+            ...new Set([...context.assembly.confirmedRules, proposal.subject]),
+          ],
+        };
+      }
+      if (step && patch) {
+        const updated = projectAssemblyPatch(context, step, patch);
+        updated.assembly.revision++;
+        updated.assembly.tests = null;
+        updated.assembly.approvals = [];
+        const changed = updated.assembly.proposals.find(
+          (item) => item.id === id,
+        )!;
+        changed.outcome = amendment ? "changed" : "accepted";
+        if (amendment) changed.amendment = amendment;
+        contexts.set(context.id, updated);
+        return response(changed);
+      }
+      proposal.outcome = "accepted";
       return response(proposal);
     }
     return fail(

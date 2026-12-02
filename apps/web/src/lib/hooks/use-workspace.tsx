@@ -87,6 +87,7 @@ export function PinnedKnowledgeProvider({
   if (queries.some((query) => query.isPending))
     return (
       <div
+        role="status"
         aria-label="Loading pinned knowledge"
         className="h-48 animate-pulse rounded-lg bg-sunken"
       />

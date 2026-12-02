@@ -27,6 +27,7 @@ export function MockBootstrap({ children }: { children: React.ReactNode }) {
     children
   ) : (
     <div
+      role="status"
       aria-label="Starting fixture mode"
       className="m-6 h-40 animate-pulse rounded bg-sunken"
     />

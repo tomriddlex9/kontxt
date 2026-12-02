@@ -36,4 +36,21 @@ with psycopg.connect(url) as connection:
     else:
         connection.rollback()
         raise AssertionError('Application role must not delete audit records')
-print('PostgreSQL integration passed: restricted role, anonymous/domain RLS, immutable publication, append-only audit.')
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('app.is_admin','true',true)")
+        cursor.execute("SELECT count(*) FROM studio_document WHERE kind='kpAnchors'")
+        assert cursor.fetchone()[0]>0, 'Seed trusted policy anchors before this check'
+    connection.rollback()
+    for statement in ["UPDATE studio_document SET document=document WHERE kind='kpAnchors'",
+                      "DELETE FROM studio_document WHERE kind='kpAnchors'"]:
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT set_config('app.is_admin','true',true)")
+                cursor.execute(statement)
+        except psycopg.Error as error:
+            connection.rollback()
+            assert error.sqlstate=='P0001', 'Expected the immutable policy-anchor trigger'
+        else:
+            connection.rollback()
+            raise AssertionError('Original policy anchors must reject updates and deletion')
+print('PostgreSQL integration passed: restricted role, anonymous/domain RLS, immutable publication/anchors, append-only audit.')

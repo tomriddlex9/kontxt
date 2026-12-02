@@ -22,6 +22,7 @@ from app.workflows.activities import (
     approval_status,
     complete_assembly,
     deliver_publication,
+    deliver_retirement_activity,
     finish_egress,
     mark_failed,
     monitor_activity,
@@ -41,6 +42,7 @@ from app.workflows.assembly import (
     PublicationWorkflow,
     ReconcileSnapshot,
     RetentionWorkflow,
+    RetirementWorkflow,
     TestWorkflow,
 )
 from app.workflows.jobs import snapshot_job
@@ -58,13 +60,16 @@ class OutboxRelay:
             trusted(db)
             result = []
             for row in db.scalars(select(DocumentRecord).where(
-                DocumentRecord.kind.in_(["outbox", "publications"]),
+                DocumentRecord.kind.in_(["outbox", "publications", "retirements"]),
                 DocumentRecord.document["status"].as_string() == "pending"
             ).order_by(DocumentRecord.id).limit(50)):
                 item = copy.deepcopy(row.document)
                 item.update(objectId=row.object_id, recordId=row.id)
                 if row.kind == "publications":
                     item.update(type="publication.deliver", workflowId="publication-"+row.object_id)
+                elif row.kind == "retirements":
+                    item.update(type="retirement.deliver",workflowId="retirement-"+row.object_id,
+                                contextId=row.object_id,actorId=item["actor"])
                 result.append(item)
             return result
 
@@ -79,7 +84,7 @@ class OutboxRelay:
         dispatched = 0
         for item in await asyncio.to_thread(self.pending):
             workflows = {"agent.run": AgentWorkflow.run, "context.assemble": AssembleContext.run,
-                         "egress.applied": EgressWorkflow.run, "publication.deliver": PublicationWorkflow.run, "approval.wait": ApprovalWorkflow.run, "tests.run": TestWorkflow.run}
+                         "egress.applied": EgressWorkflow.run, "publication.deliver": PublicationWorkflow.run, "retirement.deliver": RetirementWorkflow.run, "approval.wait": ApprovalWorkflow.run, "tests.run": TestWorkflow.run}
             workflow = workflows.get(item.get("type"))
             if workflow is None:
                 self.log.warning("outbox.unknown_type", extra={"error_type": "unsupported_outbox_type"})
@@ -133,8 +138,8 @@ async def main():
     try:
         with ThreadPoolExecutor(max_workers=8) as executor:
             async with Worker(client, task_queue=TASK_QUEUE,
-                workflows=[AgentWorkflow, ApprovalWorkflow, AssembleContext, EgressWorkflow, PublicationWorkflow, ReconcileSnapshot, TestWorkflow, RetentionWorkflow, MonitorWorkflow],
-                activities=[propose_activity, approval_status, mark_failed, complete_assembly, prepare_egress, deliver_publication, reconcile_snapshot, run_tests_activity, retention_activity, monitor_activity, finish_egress],
+                workflows=[AgentWorkflow, ApprovalWorkflow, AssembleContext, EgressWorkflow, PublicationWorkflow, RetirementWorkflow, ReconcileSnapshot, TestWorkflow, RetentionWorkflow, MonitorWorkflow],
+                activities=[propose_activity, approval_status, mark_failed, complete_assembly, prepare_egress, deliver_publication, deliver_retirement_activity, reconcile_snapshot, run_tests_activity, retention_activity, monitor_activity, finish_egress],
                 activity_executor=executor, graceful_shutdown_timeout=timedelta(seconds=15)):
                 while not stop.is_set():
                     try:

@@ -1,22 +1,46 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronsUpDown, Eye, X } from "lucide-react";
+import { Check, ChevronsUpDown } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { platformNav, adminNav } from "./nav-items";
 import { useWorkspace } from "@/lib/hooks/use-workspace";
 import { useUi } from "@/lib/store";
 import { canAccess } from "@/lib/permissions";
-import { api, json } from "@/lib/api/client";
+import { useSignOut } from "@/lib/hooks/use-sign-out";
+import { ErrorState } from "@/components/shared/error-state";
+import { PreviewAsMenu } from "./preview-as-menu";
 import { cn } from "@/lib/utils";
 
 export function Sidebar() {
   const { inbox, employees, user } = useWorkspace();
   const path = usePathname();
+  const router = useRouter();
+  const params = useSearchParams();
+  const filtersList = path === "/contexts" || path === "/knowledge";
   const needs = inbox.filter((i) => i.group === "needs").length;
   const { previewAs, setPreviewAs, domain, setDomain } = useUi();
-  const previewed = employees.find((e) => e.id === previewAs);
+  const allowedDomains = (["HR", "Finance", "IT"] as const).filter((value) =>
+    user.domains.includes(value),
+  );
+  const firstDomain = allowedDomains[0];
+  useEffect(() => {
+    if (firstDomain && !user.domains.includes(domain)) setDomain(firstDomain);
+  }, [domain, firstDomain, user.domains, setDomain]);
+  const displayedDomain = filtersList
+    ? (params.get("domain") ?? "all")
+    : domain;
+  const chooseDomain = (value: "HR" | "Finance" | "IT" | "all") => {
+    if (value !== "all") setDomain(value);
+    if (filtersList) {
+      const next = new URLSearchParams(params.toString());
+      next.set("domain", value);
+      router.replace(`${path}?${next}`);
+    }
+  };
+  const signOut = useSignOut();
 
   const item = (n: (typeof platformNav)[number]) => {
     const active = path === n.href || path.startsWith(n.href + "/");
@@ -83,7 +107,10 @@ export function Sidebar() {
         <Dropdown.Root>
           <Dropdown.Trigger className="flex h-8 w-full items-center justify-between rounded-md border border-nav-line px-2.5 text-[13px] text-nav-ink hover:bg-nav-2">
             <span>
-              <span className="text-nav-ink-2">Domain</span> {domain}
+              <span className="text-nav-ink-2">
+                {filtersList ? "Domain" : "Authoring domain"}
+              </span>{" "}
+              {displayedDomain === "all" ? "All domains" : displayedDomain}
             </span>
             <ChevronsUpDown className="size-3.5 text-nav-ink-2" />
           </Dropdown.Trigger>
@@ -94,74 +121,37 @@ export function Sidebar() {
               sideOffset={6}
               className="z-50 w-52 rounded-lg border border-line bg-raised p-1 shadow-[var(--shadow-pop)]"
             >
-              {(["HR", "Finance", "IT"] as const).map((d) => (
+              {filtersList && (
                 <Dropdown.Item
-                  key={d}
-                  onSelect={() => setDomain(d)}
+                  onSelect={() => chooseDomain("all")}
                   className="flex h-8 cursor-pointer items-center justify-between rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-sunken"
                 >
-                  {d} {d === domain && <Check className="size-3.5" />}
+                  All domains{" "}
+                  {displayedDomain === "all" && <Check className="size-3.5" />}
+                </Dropdown.Item>
+              )}
+              {allowedDomains.map((d) => (
+                <Dropdown.Item
+                  key={d}
+                  onSelect={() => chooseDomain(d)}
+                  className="flex h-8 cursor-pointer items-center justify-between rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-sunken"
+                >
+                  {d} {d === displayedDomain && <Check className="size-3.5" />}
                 </Dropdown.Item>
               ))}
             </Dropdown.Content>
           </Dropdown.Portal>
         </Dropdown.Root>
 
-        {user.roles.some((r) =>
-          ["admin", "context_owner", "owner", "reviewer"].includes(r),
+        {user.roles.some((role) =>
+          ["admin", "domain_admin", "context_owner", "reviewer"].includes(role),
         ) && (
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              className={cn(
-                "flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-[13px]",
-                previewed
-                  ? "bg-brand/15 text-brand"
-                  : "bg-nav-2 text-nav-ink hover:bg-nav-line",
-              )}
-            >
-              <Eye className="size-3.5" />
-              <span className="flex-1 truncate text-left">
-                {previewed
-                  ? `Previewing as ${previewed.name.split(" ")[0]}`
-                  : "Preview as…"}
-              </span>
-            </Dropdown.Trigger>
-            <Dropdown.Portal>
-              <Dropdown.Content
-                side="top"
-                align="start"
-                sideOffset={6}
-                className="z-50 w-60 rounded-lg border border-line bg-raised p-1 shadow-[var(--shadow-pop)]"
-              >
-                <Dropdown.Label className="px-2 py-1.5 text-xs text-ink-2">
-                  Answers use this person&apos;s access
-                </Dropdown.Label>
-                {employees.map((e) => (
-                  <Dropdown.Item
-                    key={e.id}
-                    onSelect={() => setPreviewAs(e.id)}
-                    className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-[13px] outline-none data-[highlighted]:bg-sunken"
-                  >
-                    <span>
-                      {e.name}
-                      <span className="block text-xs text-ink-2">{e.role}</span>
-                    </span>
-                    {e.id === previewAs && <Check className="size-3.5" />}
-                  </Dropdown.Item>
-                ))}
-                {previewed && (
-                  <Dropdown.Item
-                    onSelect={() => setPreviewAs(null)}
-                    className="mt-1 flex cursor-pointer items-center gap-2 rounded-md border-t border-line px-2 py-1.5 text-[13px] text-ink-2 outline-none data-[highlighted]:bg-sunken"
-                  >
-                    <X className="size-3.5" /> Stop previewing
-                  </Dropdown.Item>
-                )}
-              </Dropdown.Content>
-            </Dropdown.Portal>
-          </Dropdown.Root>
+          <PreviewAsMenu
+            people={employees}
+            selectedId={previewAs}
+            onSelect={setPreviewAs}
+          />
         )}
-
         <div className="flex items-center gap-2.5 px-1 pt-1">
           <span className="grid size-7 place-items-center rounded-full bg-nav-2 text-[11px] font-semibold">
             {user.name
@@ -178,14 +168,15 @@ export function Sidebar() {
           </div>
         </div>
         <button
-          onClick={async () => {
-            await api("/auth/logout", json({}));
-            window.location.assign("/login");
-          }}
+          onClick={() => signOut.mutate()}
+          disabled={signOut.isPending}
           className="w-full rounded-md border border-nav-line p-2 text-xs text-nav-ink-2"
         >
           Sign out
         </button>
+        {signOut.error && (
+          <ErrorState error={signOut.error} retry={() => signOut.mutate()} />
+        )}
       </div>
     </aside>
   );

@@ -90,6 +90,16 @@ class PublicationWorkflow:
 
 
 @workflow.defn
+class RetirementWorkflow:
+    @workflow.run
+    async def run(self, job: dict) -> dict:
+        return await workflow.execute_activity("studio.deliver_retirement",job,
+            start_to_close_timeout=timedelta(minutes=1),
+            retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2),maximum_interval=timedelta(minutes=1),
+                                     non_retryable_error_types=["RetirementUnavailable"]))
+
+
+@workflow.defn
 class ReconcileSnapshot:
     @workflow.run
     async def run(self, job: dict) -> dict:

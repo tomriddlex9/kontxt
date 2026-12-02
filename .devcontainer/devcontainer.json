@@ -3,10 +3,10 @@
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
     "ghcr.io/devcontainers/features/node:1": { "version": "22" },
-    "ghcr.io/devcontainers/features/go:1": { "version": "latest" },
+    "ghcr.io/devcontainers/features/go:1": { "version": "1.27.4" },
     "ghcr.io/devcontainers/features/python:1": { "version": "3.12" },
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
-  "forwardPorts": [3000, 8000, 8080, 6006],
-  "postCreateCommand": "corepack enable && corepack prepare pnpm@10.15.0 --activate && python3 -m pip install uv"
+  "forwardPorts": [3000, 18000, 18080, 6006, 17233, 18233],
+  "postCreateCommand": "corepack enable && corepack prepare pnpm@10.15.0 --activate && python3 -m pip install uv==0.12.18"
 }

@@ -161,3 +161,54 @@ func TestRPCPackageRetainsExplicitExceptionProvenance(t *testing.T) {
 		t.Fatal("exception row absent over RPC")
 	}
 }
+
+func TestParentChildSamePolicyDifferentVersionsRetainExactSourceIdentity(t *testing.T) {
+	server, key := fixtureService(t)
+	child := testutil.Source(t, "ctx_pl_elig")
+	child.ContextID = "ctx_provenance_child"
+	child.Conditions = []manifest.Condition{}
+	child.Rules = []manifest.Rule{{ID: "compiled_child", SourceRuleID: "R5", KP: "kp_shared", KPVersion: "2.0", Page: 2, Text: "Child policy rule", Kind: "rule", CEL: "true"}}
+	child.Execution.Order = []string{"compiled_child"}
+	if err := server.E.Load(testutil.Sign(t, child, key)); err != nil {
+		t.Fatal(err)
+	}
+	parent := testutil.Source(t, "ctx_pl_elig")
+	parent.ContextID = "ctx_provenance_parent"
+	parent.Conditions = []manifest.Condition{}
+	parent.Rules = []manifest.Rule{{ID: "compiled_parent", SourceRuleID: "R5", KP: "kp_shared", KPVersion: "1.0", Page: 1, Text: "Parent policy rule", Kind: "rule", CEL: "true"}}
+	parent.Execution.Order = []string{"compiled_parent"}
+	parent.Chains = []manifest.Chain{{When: "true", ContextID: child.ContextID, Version: child.Version}}
+	if err := server.E.Load(testutil.Sign(t, parent, key)); err != nil {
+		t.Fatal(err)
+	}
+	for _, options := range [][]connect.ClientOption{{connect.WithGRPC()}, {connect.WithProtoJSON()}} {
+		client := contextstudiov1connect.NewRuntimeServiceClient(rpcHTTPClient(t, server.Routes()), "http://runtime.test", options...)
+		inputs, _ := structpb.NewStruct(map[string]any{"days": 5., "start_date": time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")})
+		request := connect.NewRequest(&contextv1.RunContextRequest{ContextId: parent.ContextID, EmployeeId: "E1042", Inputs: inputs})
+		request.Header().Set("Authorization", "Bearer "+accessToken(t, key))
+		response, err := client.RunContext(context.Background(), request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkg := response.Msg.GetPackage().AsMap()
+		seen := map[string]string{}
+		for _, item := range pkg["rules"].([]any) {
+			row := item.(map[string]any)
+			if row["kp"] != "kp_shared" || row["source_rule_id"] != "R5" {
+				t.Fatal("raw policy identity/source rule mutated", row)
+			}
+			seen[row["id"].(string)] = row["kp_version"].(string)
+		}
+		if seen["compiled_parent"] != "1.0" || seen[child.ContextID+"::compiled_child"] != "2.0" {
+			t.Fatal("parent/child version identity collided", seen)
+		}
+		citations := map[string]bool{}
+		for _, item := range pkg["citations"].([]any) {
+			row := item.(map[string]any)
+			citations[row["kp"].(string)+"@"+row["version"].(string)] = true
+		}
+		if !citations["kp_shared@1.0"] || !citations["kp_shared@2.0"] {
+			t.Fatal("exact policy citations collided", citations)
+		}
+	}
+}

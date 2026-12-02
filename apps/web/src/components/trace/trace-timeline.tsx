@@ -7,11 +7,12 @@ const dot: Record<TraceStep["status"], string> = {
   ok: "bg-brand-strong",
   warn: "bg-warn",
   fail: "bg-bad",
+  error: "bg-bad",
   skip: "bg-line-strong",
 };
 
 /** Step-by-step Orchestrator trace with a time bar per step, like a deploy log. */
-export function Trace({
+export function TraceTimeline({
   steps,
   animate = true,
 }: {
@@ -23,6 +24,11 @@ export function Trace({
   const total = steps.reduce((a, s) => a + s.ms, 0);
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-raised">
+      {steps.length === 0 && (
+        <p className="p-4 text-sm text-ink-2">
+          No recorded Orchestrator steps in this package.
+        </p>
+      )}
       <ol>
         {steps.map((s, i) => (
           <li
@@ -38,12 +44,23 @@ export function Trace({
                 "size-2 justify-self-center rounded-full",
                 dot[s.status],
               )}
-              aria-label={s.status}
+              aria-hidden="true"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-[13px] text-ink">
                 <span className={cn(s.status === "skip" && "text-ink-2")}>
                   {s.label}
+                </span>
+                <span className="text-xs text-ink-2">
+                  {
+                    {
+                      ok: "Completed",
+                      warn: "Warning",
+                      fail: "Failed",
+                      error: "Error",
+                      skip: "Skipped",
+                    }[s.status]
+                  }
                 </span>
                 {engineer && (
                   <span className="font-mono text-[11px] text-ink-2">
@@ -58,7 +75,7 @@ export function Trace({
                 <div
                   className={cn(
                     "h-full rounded-full",
-                    s.status === "fail"
+                    s.status === "fail" || s.status === "error"
                       ? "bg-bad"
                       : s.status === "warn"
                         ? "bg-warn"

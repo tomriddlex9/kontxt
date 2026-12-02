@@ -1,6 +1,7 @@
 "use client";
+import { MappingSample } from "./mapping-sample";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useEffect } from "react";
 import {
   ReactFlow,
   Background,
@@ -191,6 +192,7 @@ export function MappingCanvas({
   accessRequested,
   onRequestAccess,
   height = 620,
+  sampleContext,
 }: {
   terms: GlossaryTerm[];
   products: DataProduct[];
@@ -199,6 +201,7 @@ export function MappingCanvas({
   accessRequested: string[];
   onRequestAccess: (dpId: string) => void;
   height?: number;
+  sampleContext?: { id: string; version: string };
 }) {
   const { allFields, glossary } = useWorkspace();
   const router = useRouter();
@@ -218,6 +221,10 @@ export function MappingCanvas({
     },
     [params, router],
   );
+  const selectedFromUrl = params.get("term");
+  useEffect(() => {
+    if (selectedFromUrl) setSelectedState(selectedFromUrl);
+  }, [selectedFromUrl]);
   const [filter, setFilter] = useState<"all" | MappingStatus>("all");
   const [allFieldsShown, setAllFieldsShown] = useState(false);
 
@@ -545,6 +552,7 @@ export function MappingCanvas({
                         onClick={() => setSelected(term.id)}
                         className="text-left underline"
                         aria-label={`Select mapping for ${term.name}`}
+                        data-readiness-target={`mapping:${term.id}`}
                       >
                         {term.name}
                       </button>
@@ -661,7 +669,7 @@ export function MappingCanvas({
               </p>
               {selField && (
                 <p className="mt-1 text-xs text-ink-2">
-                  Masked test values:{" "}
+                  Masked catalog samples:{" "}
                   {selField.samples.filter(Boolean).join(", ")}
                 </p>
               )}
@@ -749,6 +757,12 @@ export function MappingCanvas({
               )}
             </div>
           </div>
+          <MappingSample
+            key={`${sel.id}:${JSON.stringify(selMap.target)}`}
+            term={sel}
+            target={selMap.target}
+            context={sampleContext}
+          />
           {products.some(
             (p) => p.access === "none" && !accessRequested.includes(p.id),
           ) && (

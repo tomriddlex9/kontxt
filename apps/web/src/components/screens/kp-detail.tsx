@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelHeader } from "@/components/shared/panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EngineerOnly, Code } from "./engineer";
+import { EngineerOnly, Code } from "@/components/shared/engineer";
 
 export function KpDetail({ kp }: { kp: Kp }) {
   const { contexts, glossary } = useWorkspace();
@@ -103,11 +103,18 @@ export function KpDetail({ kp }: { kp: Kp }) {
               <ul className="divide-y divide-line">
                 {kp.rules.length === 0 && (
                   <li className="px-4 py-4 text-[13px] text-ink-2">
-                    Rules arrive with the next egress sync.
+                    This pinned Knowledge Product contains no recorded rules.{" "}
+                    <Link href="/knowledge" className="underline">
+                      Browse Knowledge Products
+                    </Link>
                   </li>
                 )}
                 {kp.rules.map((r) => (
-                  <li key={r.id} className="px-4 py-4 text-[13px]">
+                  <li
+                    key={r.id}
+                    id={`rule-${r.id}`}
+                    className="px-4 py-4 text-[13px]"
+                  >
                     <p className="mb-1 text-xs text-ink-2">Rule {r.n}</p>
                     <p>
                       <span className="mr-2 text-[11px] font-semibold text-ink-2">

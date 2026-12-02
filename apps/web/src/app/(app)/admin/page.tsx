@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AdminView } from "@/components/shared/admin-view";
+import { AdminView } from "@/components/screens/admin-view";
 export default async function Page({
   searchParams,
 }: {

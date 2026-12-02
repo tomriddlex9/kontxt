@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { DataView } from "@/components/shared/data-view";
+import { DataView } from "@/components/screens/data-view";
 export default async function Page({
   searchParams,
 }: {

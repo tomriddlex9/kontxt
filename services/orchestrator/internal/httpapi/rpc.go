@@ -96,6 +96,15 @@ func rpcResponse(result *engine.Result) (*connect.Response[contextv1.ContextPack
 	return response, nil
 }
 func rpcError(ctx context.Context, err error) error {
+	var budget *AgentBudgetError
+	if errors.As(err, &budget) {
+		failure := connect.NewError(connect.CodeResourceExhausted, budget)
+		failure.Meta().Set("Link", "<"+budget.FullRunPath()+">; rel=\"alternate\"")
+		if span := trace.SpanContextFromContext(ctx); span.IsValid() {
+			failure.Meta().Set("X-Trace-Id", span.TraceID().String())
+		}
+		return failure
+	}
 	status, _, message := runtimeError(err)
 	code := connect.CodeInvalidArgument
 	switch status {

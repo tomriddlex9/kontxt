@@ -36,6 +36,7 @@ export function DataStep({
         onChange={onChange}
         accessRequested={accessRequested}
         onRequestAccess={onRequestAccess}
+        sampleContext={{ id: d.id, version: d.version }}
       />
     </section>
   );

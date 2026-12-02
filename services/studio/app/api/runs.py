@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
-from app.api.models import FeedbackBody
+from app.api.models import FeedbackBody, RunCallbackBody
 from app.application.contexts import (
     context,
     put_document,
@@ -37,7 +37,8 @@ def install_runs_routes(app, settings, get_db, get_user, internal):
         return run_list(db, user)
 
     @app.post("/v1/runs", status_code=201)
-    def persist_run(body: dict, request: Request, db: Db):
+    def persist_run(body: RunCallbackBody, request: Request, db: Db):
+        body = body.model_dump()
         internal(request, db)
         package = validate("ContextPackage", body.get("package", {}))
         principal = db.get(PrincipalRecord, body.get("callerId", ""))

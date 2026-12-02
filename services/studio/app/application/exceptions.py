@@ -5,7 +5,7 @@ import hashlib
 from sqlalchemy import select
 
 from app.application.contexts import document, put_document
-from app.db import DocumentRecord, now
+from app.db import DocumentRecord, audit, now
 
 
 def exception_id(context_id, employee_id, fact):
@@ -26,6 +26,8 @@ def record_missing(db, context, version, package, run_id, employee_id, add_inbox
                     "status": "open" if prior["status"] == "fixed" else prior["status"]}
                    if occurred_at > prior["lastSeen"] else {}),
             }
+            audit(db, "system:runtime", "exception.reopened" if prior["status"] == "fixed" and occurred_at > prior["lastSeen"] else "exception.observed",
+                  key, context.domain, {"runId": run_id, "count": existing.document["count"]})
             continue
         owner_id = None
         if version.manifest:
@@ -65,6 +67,8 @@ def record_missing(db, context, version, package, run_id, employee_id, add_inbox
             "lastRunId": run_id,
         }
         put_document(db, "exceptions", key, value, context.domain, owner_id or context.owner_id)
+        audit(db, "system:runtime", "exception.created", key, context.domain,
+              {"runId": run_id, "ownerId": owner_id})
         add_inbox(
             db,
             owner_id or context.owner_id,

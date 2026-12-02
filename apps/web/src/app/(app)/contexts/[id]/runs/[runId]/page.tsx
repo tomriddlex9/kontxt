@@ -1,8 +1,9 @@
+import { canAccess } from "@/lib/permissions";
 import { ApiError } from "@/lib/api/client";
 import { notFound } from "next/navigation";
-import { studioGet } from "@/lib/server/studio";
+import { bootstrap, studioGet } from "@/lib/server/studio";
 import type { ContextPackage } from "@/lib/contracts/models";
-import { AnswerCard } from "@/components/ask/answer-card";
+import { PackageView } from "@/components/context/package-view";
 export default async function RunPage({
   params,
 }: {
@@ -16,6 +17,7 @@ export default async function RunPage({
     throw e;
   });
   if (!pkg || pkg.context.id !== id) notFound();
+  const { kps, user } = await bootstrap();
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Saved run</h1>
@@ -23,7 +25,11 @@ export default async function RunPage({
         The exact package recorded for this run, with its original facts and
         pinned rules.
       </p>
-      <AnswerCard pkg={pkg} expanded />
+      <PackageView
+        pkg={pkg}
+        knowledgeProducts={kps}
+        canOpenKnowledge={canAccess(user.roles, "knowledge")}
+      />
     </div>
   );
 }

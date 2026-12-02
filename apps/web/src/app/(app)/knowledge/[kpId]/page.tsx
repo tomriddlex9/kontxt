@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/client";
 import { notFound } from "next/navigation";
 import { studioGet } from "@/lib/server/studio";
 import type { Kp } from "@/lib/types";
-import { KpDetail } from "@/components/shared/kp-detail";
+import { KpDetail } from "@/components/screens/kp-detail";
 export default async function KnowledgeDetailPage({
   params,
   searchParams,

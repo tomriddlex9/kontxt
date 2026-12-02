@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Decorator } from "@storybook/nextjs-vite";
 import { WorkspaceProvider } from "@/lib/hooks/use-workspace";
 import { workspaceFixture } from "./workspace-fixture";
-function StoryWorkspace({ children }: { children: React.ReactNode }) {
+export function StoryWorkspace({ children }: { children: React.ReactNode }) {
   const [client] = useState(
     () =>
       new QueryClient({

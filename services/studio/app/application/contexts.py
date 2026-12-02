@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -12,6 +13,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import ROLES, can_manage, fail, visible_domain
+from app.config import ROOT, project_path
 from app.contracts import validate, validate_field
 from app.db import (
     ApiClientRecord,
@@ -121,12 +123,15 @@ def terms_for(db: Session, value: dict) -> list[dict]:
 
 
 def initial_assembly(db: Session, value: dict, examples: list | None = None) -> dict:
+    configuration = document(db, "settings", "defaults")
+    accept_registry = bool(configuration and configuration.document.get("autoAcceptRegistryMappings", False))
     return {
         "revision": 1,
         "describeAccepted": value.get("state") != "suggested",
         "confirmedRules": [],
         "mappings": {
-            t["id"]: {"termId": t["id"], "target": t["target"], "status": t["status"]}
+            t["id"]: {"termId": t["id"], "target": t["target"],
+                      "status": "suggested" if t["status"] == "confirmed" and not accept_registry else t["status"]}
             for t in terms_for(db, value)
         },
         "accessRequested": [],
@@ -157,8 +162,16 @@ def artifact_hash(v: VersionRecord) -> str:
         )
     }
     value = {k: x for k, x in v.document.items() if k not in {"state", "examples", "liveVersion"}}
+    template_id = v.assembly.get("steps", {}).get("describe", {}).get("templateId", v.context_id)
+    compiler = {}
+    if template_id in {"ctx_wfa", "ctx_pl_elig"}:
+        path = project_path(os.environ.get("MANIFEST_TEMPLATE_DIR", ROOT / "services/orchestrator/manifests"))
+        try:
+            compiler["templateHash"] = hashlib.sha256((path / f"{template_id}.source.json").read_bytes()).hexdigest()
+        except OSError:
+            fail(503, "compiler_template_unavailable", "The runtime compiler template is unavailable")
     return hashlib.sha256(
-        json.dumps({"context": value, "assembly": assembly}, sort_keys=True, separators=(",", ":")).encode()
+        json.dumps({"context": value, "assembly": assembly, "compiler": compiler}, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
 
 
@@ -185,7 +198,15 @@ def readiness(db: Session, row: ContextRecord, v: VersionRecord) -> dict:
         if not kp or kp.document.get("state") != "live":
             block(f"pin:{pin['kpId']}", "knowledge", "A pinned Knowledge Product is unavailable or retired")
             continue
-        by_id = {r["id"]: r for r in kp.document.get("rules", [])}
+        from fastapi import HTTPException
+
+        from app.application.knowledge import anchored_payload
+        try:
+            original, _ = anchored_payload(db, pin["kpId"], pin["version"])
+        except HTTPException:
+            block(f"anchor:{pin['kpId']}", "knowledge", "Verify the original policy payload before compiling this pin")
+            continue
+        by_id = {r["id"]: r for r in original.get("rules", [])}
         authored = assembly.get("steps", {}).get("knowledge", {}).get("compiledRules", [])
         authored_by_source = {
             (r.get("source_rule_id") or r["id"].removeprefix("remote_").removeprefix("device_")): r
@@ -324,7 +345,8 @@ def changed(db: Session, row: ContextRecord, v: VersionRecord, user: User, actio
     if v.state == "suggested":
         v.state = "draft"
     row.document = copy.deepcopy(v.document)
-    audit(db, user.id, action, f"{row.id}@{v.version}", row.domain, {"revision": v.revision})
+    audit(db, user.id, action, f"{row.id}@{v.version}", row.domain,
+          {"revision": v.revision, "artifactHash": artifact_hash(v)})
 
 
 def validate_mappings(db: Session, value: dict, mappings: dict):
@@ -388,6 +410,14 @@ def update_step(
     }[step]
     if set(patch) - allowed:
         fail(422, "invalid_step_fields", "This step contains fields it cannot change")
+    for field in {"reason", "outputExpression", "outputUnit"} & set(patch):
+        if not isinstance(patch[field], str) or (field == "reason" and len(patch[field]) > 2000):
+            fail(422, "invalid_step_fields", "Reasons and expressions must be text; reasons cannot exceed 2000 characters")
+    for field in {"sampleQuestions", "order"} & set(patch):
+        if not isinstance(patch[field], list) or not all(isinstance(item, str) for item in patch[field]):
+            fail(422, "invalid_step_fields", "Sample questions and rule order must be lists of text")
+    if "compiledRules" in patch and not isinstance(patch["compiledRules"], list):
+        fail(422, "invalid_step_fields", "Compiled rules must be a list of reviewed rule documents")
     for field in ("bindings", "relationships", "chains", "conditions"):
         if field in patch:
             validate_field("Manifest", field, patch[field])

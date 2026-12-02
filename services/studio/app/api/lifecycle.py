@@ -3,12 +3,11 @@
 import copy
 from typing import Annotated
 
-import httpx
 from fastapi import Depends
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.application.contexts import context, identity, put_document, serialize_context, version
+from app.api.models import CloneBody, FeedbackBody, UpgradeBody
+from app.application.contexts import context, document, identity, put_document, serialize_context, version
 from app.auth import fail
 from app.db import ContextRecord, User, VersionRecord, audit, now
 
@@ -18,7 +17,8 @@ def install_lifecycle_routes(app, settings, get_db, get_user):
     CurrentUser = Annotated[User, Depends(get_user)]
 
     @app.post("/v1/contexts/{context_id}:clone", status_code=201)
-    def clone_context(context_id: str, body: dict, db: Db, user: CurrentUser):
+    def clone_context(context_id: str, body: CloneBody, db: Db, user: CurrentUser):
+        body = body.model_dump(exclude_none=True)
         if not {"admin", "domain_admin", "context_owner"} & set(user.roles):
             fail(403, "owner_required", "A Context owner must create a cloned Context")
         source = context(db, context_id, user)
@@ -48,6 +48,11 @@ def install_lifecycle_routes(app, settings, get_db, get_user):
             accessRequested=[],
             accessGrants={},
         )
+        configuration = document(db, "settings", "defaults")
+        if not configuration or not configuration.document.get("autoAcceptRegistryMappings", False):
+            for mapping in assembly.get("mappings", {}).values():
+                if mapping["status"] == "confirmed":
+                    mapping["status"] = "suggested"
         assembly.setdefault("steps", {}).setdefault("describe", {})["templateId"] = (
             original.assembly.get("steps", {}).get("describe", {}).get("templateId", context_id)
         )
@@ -84,73 +89,37 @@ def install_lifecycle_routes(app, settings, get_db, get_user):
         )
         db.flush()
         import os
-        if settings.environment != "test" and os.environ.get("WORKFLOWS_ENABLED", "false").lower() == "true":
+        if settings.environment != "test" and os.environ.get("WORKFLOWS_ENABLED", "false").lower() == "true" and (not configuration or configuration.document.get("agentsEnabled", True)):
             from app.workflows.jobs import enqueue
             enqueue(db, row, new_version, user)
         return serialize_context(db, row, user, detail=True)
 
     @app.post("/v1/contexts/{context_id}:retire")
-    def retire_context(context_id: str, body: dict, db: Db, user: CurrentUser):
+    def retire_context(context_id: str, body: FeedbackBody, db: Db, user: CurrentUser):
+        body = body.model_dump()
         row = context(db, context_id, user, edit=True)
         reason = body.get("reason", "").strip()
         if not reason:
             fail(422, "reason_required", "Explain why this Context is being retired")
         if version(db, row).state == "retired" and not row.live_version:
             return serialize_context(db, row, user, detail=True)
-        intent = put_document(
-            db,
-            "retirements",
-            row.id,
-            {
-                "status": "pending",
-                "contextId": row.id,
-                "reason": reason,
-                "actor": user.id,
-                "requestedAt": now(),
-            },
-            row.domain,
-            user.id,
-        )
-        audit(db, user.id, "retirement.requested", row.id, row.domain, {"reason": reason})
+        if not document(db, "retirements", row.id):
+            put_document(
+                db, "retirements", row.id,
+                {"status": "pending", "contextId": row.id, "reason": reason,
+                 "actor": user.id, "requestedAt": now()}, row.domain, user.id,
+            )
+            audit(db, user.id, "retirement.requested", row.id, row.domain, {"reason": reason})
         db.commit()
-        if not settings.internal_service_token:
-            fail(
-                503, "service_token_missing", "Configure the internal service token before retiring a Context"
-            )
-        try:
-            response = httpx.post(
-                settings.orchestrator_url + f"/v1/contexts/{row.id}:retire",
-                json={"reason": reason},
-                headers={"Authorization": "Bearer " + settings.internal_service_token},
-                timeout=15,
-            )
-        except httpx.RequestError:
-            fail(
-                503,
-                "runtime_unavailable",
-                "The retirement request was saved. Restore the Orchestrator and retry",
-            )
-        if response.status_code >= 400:
-            fail(
-                503,
-                "retirement_pending",
-                "The runtime has not acknowledged retirement. Retry after checking its health",
-            )
-        row = context(db, context_id, user, edit=True)
-        for v in db.scalars(
-            select(VersionRecord).where(VersionRecord.context_id == row.id, VersionRecord.state != "test")
-        ):
-            v.state = "retired"
-        row.live_version = None
-        row.document = {**row.document, "state": "retired"}
-        intent.document = {**intent.document, "status": "delivered", "deliveredAt": now()}
-        audit(db, user.id, "context.retired", row.id, row.domain, {"reason": reason})
+        from app.application.lifecycle import deliver_retirement
+        deliver_retirement(db, settings, row.id)
         return serialize_context(db, row, user, detail=True)
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}:upgrade")
-    def upgrade_pin(context_id: str, version_id: str, body: dict, db: Db, user: CurrentUser):
+    def upgrade_pin(context_id: str, version_id: str, body: UpgradeBody, db: Db, user: CurrentUser):
         from app.application.contexts import document, update_step
 
+        body = body.model_dump(exclude_none=True)
         row = context(db, context_id, user, edit=True)
         v = version(db, row, version_id, edit=True)
         kp_id, target = body.get("kpId"), body.get("version")

@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.models import AccessDecisionBody, ApprovalBody, FeedbackBody
 from app.application.contexts import (
     LIVE_STATES,
     artifact_hash,
@@ -47,7 +48,8 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
 
         def assign(approver_id, role, scope):
             approver = db.get(User, approver_id) if approver_id else None
-            if not approver or not approver.active or not visible_domain(approver, row.domain):
+            owner_role = role == "context_owner" and bool({"context_owner", "admin", "domain_admin"} & set(approver.roles if approver else []))
+            if not approver or not approver.active or not visible_domain(approver, row.domain) or not (role in approver.roles or owner_role):
                 fail(
                     409,
                     "approver_unavailable",
@@ -76,6 +78,12 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
             record = document(db, "dataProducts", product_id)
             assign(record.owner_id if record else None, "data_owner", product_id)
         return list(groups.values())
+
+    def current_approval_scope(db, row, v, target):
+        """A recorded assignment cannot outlive a change of its named owner."""
+        expected = approvals_for(db, row, v)
+        return any(item["approverId"] == target["approverId"] and item["role"] == target["role"]
+                   and set(item["scope"]) == set(target["scope"]) for item in expected)
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}:submit")
     def submit(context_id: str, version_id: str, db: Db, user: CurrentUser):
@@ -126,8 +134,28 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
             )
         return result
 
+    @app.post("/v1/contexts/{context_id}/versions/{version_id}:withdraw")
+    def withdraw(context_id: str, version_id: str, body: FeedbackBody, db: Db, user: CurrentUser):
+        body = body.model_dump()
+        row = context(db, context_id, user, edit=True)
+        candidate = version(db, row, version_id)
+        reason = body.get("reason")
+        if set(body) != {"reason"} or not isinstance(reason, str) or not reason.strip():
+            fail(422, "reason_required", "Explain why this version is returning to draft")
+        if candidate.state != "in_review":
+            fail(409, "version_not_in_review", "Only a version awaiting review can return to draft")
+        publication = document(db, "publications", f"{row.id}@{candidate.version}")
+        if publication and publication.document.get("status") in {"pending", "dispatched", "delivered"}:
+            fail(409, "publication_in_progress", "This approved publication was already accepted; wait for delivery before changing it")
+        candidate.state = "draft"
+        candidate.assembly = {**candidate.assembly, "submitted": False, "approvals": []}
+        audit(db, user.id, "context.withdrawn", candidate.id, row.domain,
+              {"reason": reason.strip(), "artifactHash": artifact_hash(candidate)})
+        return serialize_context(db, row, user, detail=True, requested_version=candidate.version)
+
     @app.post("/v1/approvals/{approval_id}:decide")
-    def decide_approval(approval_id: str, body: dict, db: Db, user: CurrentUser):
+    def decide_approval(approval_id: str, body: ApprovalBody, db: Db, user: CurrentUser):
+        body = body.model_dump()
         if body.get("result") not in {"approved", "changes_requested"}:
             fail(422, "invalid_approval", "Approve or request changes")
         if body["result"] == "changes_requested" and not body.get("comment", "").strip():
@@ -149,6 +177,8 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
                 target["role"] not in user.roles and not named_context_owner
             ):
                 fail(403, "approval_scope_forbidden", "Only the named owner can decide this scoped approval")
+            if body["result"] == "approved" and not current_approval_scope(db, row, v, target):
+                fail(409, "approval_owner_changed", "An approval owner changed. Request changes and submit again for current owners")
             if target["artifactHash"] != artifact_hash(v):
                 fail(409, "approval_stale", "The Context changed. Request a new approval")
             if target["result"] != "pending":
@@ -180,10 +210,14 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
             fail(409, "not_submitted", "Submit this version and collect scoped approvals before publishing")
         approvals = v.assembly.get("approvals", [])
         fingerprint = artifact_hash(v)
+        required = approvals_for(db, row, v)
+        def scopes(items):
+            return {(item["approverId"], item["role"], tuple(sorted(item["scope"]))) for item in items}
         if (
             not readiness(db, row, v)["ready"]
             or not approvals
             or any(a["result"] != "approved" or a["artifactHash"] != fingerprint for a in approvals)
+            or scopes(approvals) != scopes(required)
         ):
             fail(409, "approval_required", "Every scoped owner must approve this exact, ready version")
         manifest = compile_manifest(db, v, settings, "live")
@@ -264,8 +298,9 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}/access/{product_id}:decide")
     def decide_access(
-        context_id: str, version_id: str, product_id: str, body: dict, db: Db, user: CurrentUser
+        context_id: str, version_id: str, product_id: str, body: AccessDecisionBody, db: Db, user: CurrentUser
     ):
+        body = body.model_dump()
         row = context(db, context_id, user)
         v = version(db, row, version_id, edit=True)
         product = document(db, "dataProducts", product_id)
@@ -417,11 +452,15 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
                         **({"workflowId": events[0].document["workflowId"]} if events[0].document.get("workflowId") else {})})
 
     @app.post("/v1/proposals/{proposal_id}:{action}")
-    def decide_proposal(proposal_id: str, action: str, db: Db, user: CurrentUser):
-        if action not in {"accept", "reject"}:
-            fail(404, "proposal_action_not_found", "Accept or reject the proposal")
+    def decide_proposal(proposal_id: str, action: str, db: Db, user: CurrentUser, body: dict | None = None):
+        if action not in {"accept", "reject", "change"}:
+            fail(404, "proposal_action_not_found", "Accept, change or reject the proposal")
+        if action != "change" and body:
+            fail(422, "invalid_proposal_command", "Accept and reject commands do not accept amendment fields")
         operational = document(db, "operational_proposals", proposal_id)
         if operational:
+            if action == "change":
+                fail(422, "proposal_not_editable", "Operational metadata can be acknowledged or rejected; edit a working copy to change policy")
             row = context(db, operational.document["contextId"], user, edit=True)
             v = version(db, row, operational.document["version"])
             proposal = copy.deepcopy(operational.document["proposal"])
@@ -448,8 +487,13 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
                 from app.agents.development import accept_proposal
 
                 accept_proposal(db, row, v, user, proposal)
-            proposal["outcome"] = "accepted" if action == "accept" else "rejected"
+            elif action == "change":
+                from app.application.proposal_changes import amend_proposal
+                proposal["amendment"] = amend_proposal(db, row, v, user, proposal, body or {})
+            proposal["outcome"] = {"accept": "accepted", "reject": "rejected", "change": "changed"}[action]
+            validate("Proposal", proposal)
             v.assembly = {**v.assembly, "proposals": proposals}
-            audit(db, user.id, f"proposal.{action}ed", proposal_id, row.domain)
+            audit(db, user.id, "proposal.changed" if action == "change" else f"proposal.{action}ed", proposal_id,
+                  row.domain, {"artifactHash": artifact_hash(v), "revision": v.revision})
             return proposal
         fail(404, "proposal_not_found", "This open proposal is unavailable")

@@ -20,6 +20,27 @@ from app.domain.outcomes import compare, coverage_complete, outcome_status
 from app.publishing import compile_manifest, register_manifest
 
 
+def coverage_identity(rule, manifest):
+    kp, revision = rule["kp"], rule.get("kp_version")
+    if "@" in kp:
+        kp, legacy_revision = kp.rsplit("@", 1)
+        if revision and revision != legacy_revision:
+            fail(422, "rule_provenance_mismatch", "The runtime rule trace has conflicting policy versions")
+        revision = revision or legacy_revision
+    candidates = [item for item in manifest["rules"] if item["kp"] == kp and item["id"] == rule["id"]]
+    if revision is None:
+        versions = {item["kp_version"] for item in candidates}
+        if len(versions) != 1:
+            fail(422, "rule_provenance_missing", "The runtime trace must identify the exact policy version for every rule")
+        revision = versions.pop()
+    exact = next((item for item in candidates if item["kp_version"] == revision), None)
+    if exact and rule.get("source_rule_id"):
+        expected_source = exact.get("source_rule_id") or exact["id"].removeprefix("remote_").removeprefix("device_")
+        if rule["source_rule_id"] != expected_source:
+            fail(422, "rule_provenance_mismatch", "The runtime trace must preserve its selected policy source rule")
+    return f"{kp}@{revision}#{rule['id']}"
+
+
 def run_examples(factory, settings, actor_id, context_id, version_id, *, execution_id=None, expected_hash=None, progress=None):
     with factory() as db:
         user = db.get(User, actor_id)
@@ -124,7 +145,7 @@ def run_examples(factory, settings, actor_id, context_id, version_id, *, executi
                 actual_unit = package["outcome"].get("unit")
                 for rule in package["rules"]:
                     coverage_status = {"applied": "met", "not_applicable": "not_met", "overridden": "not_met"}.get(rule["status"], rule["status"])
-                    coverage[f"{rule['kp']}#{rule['id']}"].add(coverage_status)
+                    coverage[coverage_identity(rule, manifest)].add(coverage_status)
                 results.append(
                     {
                         **example,
