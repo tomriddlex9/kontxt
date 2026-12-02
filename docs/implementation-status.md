@@ -24,11 +24,11 @@ This records the local implementation and its verification. The product architec
 - The real browser path creates a template clone, completes six steps, passes eleven strict golden examples, obtains test/live grants and three scoped owner approvals, publishes, and answers through the cloned Context.
 - Four employee outcomes, saved-run refresh, unknown-run 404, login/logout and Preview pass against real local services. Fixture mode also covers the complete Assembly path.
 - Mobile navigation and content at 375px pass across eleven routes, including Assembly, mapping, knowledge, data, history and detail tabs. Keyboard menu/command-menu dismissal is covered.
-- All 17 Storybook checks (16 axe and keyboard mapping), 38 frontend unit tests, lint, type checking and the production build passed. The ten-scenario standalone production suite passed, including CSP and machine lifecycle checks.
+- All 17 Storybook checks (16 axe and keyboard mapping), 42 frontend unit tests, lint, type checking and the production build passed. The ten-scenario standalone production suite passed, including CSP and machine lifecycle checks.
 - Go race/vet checks, 64+ golden cases, exception precedence, joins/chains, generic outputs, signatures, all runtime transports and failure/restart paths passed on Go 1.27.4.
 - PostgreSQL anonymous/domain RLS, published-content protection and audit-delete protection passed against the restricted role.
 - All three application images built and real-service login/four outcomes passed against the built containers at the first delivery milestone; the final images will be rebuilt after the remaining additions.
-- A disposable database restore preserved credentials, version records, exact saved-run identities and all 483 audit hashes in the post-migration checked backup.
+- A disposable database restore preserved credentials, version records, exact saved-run identities and all 1,319 audit hashes in the final checked backup.
 - A bounded 600-request check at eighteen concurrent requests measured structured p95 166 ms and Ask p95 171 ms, with all four outcomes stable. This is a local synthetic measurement, not a production capacity claim.
 - Node production dependencies, Python dependencies, and the final Go 1.27.4 / CEL 0.30.0 scan reported zero known dependency vulnerabilities. Container scans are tracked separately below.
 
@@ -39,7 +39,9 @@ This records the local implementation and its verification. The product architec
 - Field-tag PII masking and checked-CEL output restrictions, deduplicated operational Inbox alerts, and bounded run retention with active evidence protection are implemented.
 - Actual signed synthetic handoff intake passed idempotency, Suggested Context creation and all nine Temporal proposal adapters, with no automatic approval or publication.
 - Combined codegen/contract/frontend/Python/Go race/secret checks passed; the final Studio suite has 40 tests.
-- Final application images built. Container startup/integration and image vulnerability triage are the remaining release checks; source features are frozen.
+- Final hardened images built and started successfully. Real-service container authentication/four outcomes/saved packages, Linux worker startup, and mapped-port browser sign-in/Ask passed. Production CSP/nonces/navigation passed against the final web container. Dynamic publications remained discoverable after a runtime restart without replay.
+- Image scans: Web and Go have zero HIGH/CRITICAL findings. Studio retains 53 vendor-unfixed OS occurrences and one narrowly reviewed noncompiled source finding; there are zero fixable untriaged findings. This is a local patch-availability gate, not a clean production security claim. See `tools/dev/IMAGE_SCAN.md` for exact evidence and deployment limitations.
+- CI now runs source/image scans, isolated container browser acceptance (including machine lifecycle and CSP), and component accessibility checks. Remote CI has not run because GitHub publication remains pending.
 
 ## Explicitly deferred by approved scope
 
@@ -49,5 +51,7 @@ Cloud infrastructure, directory SSO, real Helio/Event Hubs access, production da
 
 - `bf2ca20`: initial runnable application, contracts, persistence, authentication and deterministic execution.
 - `c2faded`: governed runtime transports, explicit exception/unit semantics and durable recovery.
+- `41376be`: complete local Studio workflows, product UI, scoped machine access and operational features.
+- Final hardening: mapped-port CSRF regression fix, patched runtime images, guarded image triage and browser/accessibility CI.
 
 Milestones are committed locally on `codex/context-studio`. GitHub publication is pending explicit approval of the destination requested after the automatic approval review blocked the first push.

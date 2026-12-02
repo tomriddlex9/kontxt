@@ -23,7 +23,10 @@ const json = (value: unknown, status = 200) =>
     status,
     headers: { "content-type": "application/json" },
   });
-beforeEach(() => upstream.mockReset());
+beforeEach(() => {
+  upstream.mockReset();
+  vi.unstubAllEnvs();
+});
 async function post(
   path: string,
   body: unknown,
@@ -32,7 +35,11 @@ async function post(
   return POST(
     new NextRequest(`http://localhost:3000/api/${path}`, {
       method: "POST",
-      headers: { origin, "content-type": "application/json" },
+      headers: {
+        origin,
+        host: "localhost:3000",
+        "content-type": "application/json",
+      },
       body: JSON.stringify(body),
     }),
     { params: Promise.resolve({ path: path.split("/") }) },
@@ -191,5 +198,84 @@ it("reads the runtime catalog with a server token and no GET body", async () => 
 });
 it("keeps OAuth exchanges out of the generic browser proxy", async () => {
   expect((await post("oauth/token", {})).status).toBe(403);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+async function mappedLogin(
+  origin: string | undefined,
+  headers: Record<string, string> = {},
+) {
+  return POST(
+    new NextRequest("http://container.internal:3000/api/auth/login", {
+      method: "POST",
+      headers: {
+        host: "localhost:13000",
+        ...(origin ? { origin } : {}),
+        ...headers,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        email: "owner@example.test",
+        password: "synthetic-password",
+      }),
+    }),
+    { params: Promise.resolve({ path: ["auth", "login"] }) },
+  );
+}
+it("accepts the actual public Host port rather than the container request URL", async () => {
+  upstream.mockResolvedValueOnce(
+    json({ session_token: "mapped-fixture", user: { id: "usr_test" } }),
+  );
+  const response = await mappedLogin("http://localhost:13000");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("set-cookie")).not.toContain("Secure");
+});
+it("rejects missing/foreign origins and ignores arbitrary forwarded authority headers", async () => {
+  expect((await mappedLogin(undefined)).status).toBe(403);
+  expect((await mappedLogin("https://attacker.example")).status).toBe(403);
+  expect(
+    (
+      await mappedLogin("https://attacker.example", {
+        "x-forwarded-host": "attacker.example",
+        "x-forwarded-proto": "https",
+      })
+    ).status,
+  ).toBe(403);
+  expect(upstream).not.toHaveBeenCalled();
+  upstream.mockResolvedValueOnce(
+    json({ session_token: "mapped-fixture", user: { id: "usr_test" } }),
+  );
+  expect(
+    (
+      await mappedLogin("http://localhost:13000", {
+        "x-forwarded-host": "attacker.example",
+        "x-forwarded-proto": "https",
+      })
+    ).status,
+  ).toBe(200);
+});
+it("uses the configured HTTPS origin for CSRF and secure cookies behind an HTTP proxy", async () => {
+  vi.stubEnv("APP_ORIGIN", "https://studio.example.test");
+  expect((await mappedLogin("http://localhost:13000")).status).toBe(403);
+  upstream.mockResolvedValueOnce(
+    json({ session_token: "secure-fixture", user: { id: "usr_test" } }),
+  );
+  const response = await mappedLogin("https://studio.example.test");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("set-cookie")).toContain("Secure");
+});
+it("fails closed for invalid configured origins", async () => {
+  for (const origin of [
+    "ftp://studio.example.test",
+    "https://user:secret@studio.example.test",
+    "https://studio.example.test/path",
+    "https://studio.example.test/../",
+    "https://studio.example.test/%2e%2e",
+    "https://studio.example.test/?",
+    "https://studio.example.test/#fragment",
+  ]) {
+    vi.stubEnv("APP_ORIGIN", origin);
+    expect((await mappedLogin("http://localhost:13000")).status).toBe(403);
+  }
   expect(upstream).not.toHaveBeenCalled();
 });

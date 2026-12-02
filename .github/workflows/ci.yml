@@ -10,10 +10,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version-file: .node-version}
+        with: { node-version-file: .node-version }
       - uses: astral-sh/setup-uv@v6
-        with: {enable-cache: true, version: "0.12.18"}
+        with: { enable-cache: true, version: "0.12.18" }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: services/orchestrator/go.mod }
+      - uses: bufbuild/buf-setup-action@v1
+        with: { version: "1.75.0" }
+      - run: buf generate
+        working-directory: packages/contracts
+      - run: git diff --exit-code -- packages/contracts/gen
       - run: node tools/codegen/generate.mjs --check
+      - run: cd packages/contracts/tests/go && go test ./...
       - run: uv sync --project services/studio --extra dev --frozen
       - run: uv run --project services/studio python tools/codegen/validate.py
       - run: python3 tools/check-secrets.py
@@ -22,17 +30,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with: {version: 10.15.0}
+        with: { version: 10.15.0 }
       - uses: actions/setup-node@v4
-        with: {node-version-file: .node-version, cache: pnpm}
+        with: { node-version-file: .node-version, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      - run: node --experimental-strip-types --test packages/contracts/tests/constraints.test.mts
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm lint && pnpm typecheck && pnpm test && pnpm build
   studio:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-        with: {enable-cache: true, version: "0.12.18"}
+        with: { enable-cache: true, version: "0.12.18" }
       - run: uv sync --project services/studio --extra dev --frozen
       - run: uv run --project services/studio ruff check services/studio
       - run: uv run --project services/studio pytest services/studio/tests
@@ -50,12 +60,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.15.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .node-version, cache: pnpm }
       - uses: docker/setup-buildx-action@v3
       - run: node tools/dev/setup.mjs && node tools/dev/export-data.mjs && node tools/dev/sign-manifests.mjs
-      - run: docker compose --env-file .env -f infra/docker-compose.yml build
-      - uses: aquasecurity/trivy-action@0.33.1
+      - id: build
+        run: docker compose --env-file .env -f infra/docker-compose.yml build
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: v0.77.0
           scan-type: fs
           scan-ref: .
+          skip-dirs: .local,node_modules,apps/web/node_modules,services/studio/.venv
+          skip-files: .env
           severity: CRITICAL,HIGH
           exit-code: "1"
+      - name: Scan final application images
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node tools/dev/image-scan.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @context-studio/web exec playwright install --with-deps chromium
+      - name: Start isolated application containers
+        env: { WEB_PORT: 13000, STUDIO_PORT: 28000, ORCHESTRATOR_PORT: 28080 }
+        run: docker compose --env-file .env -f infra/docker-compose.yml up -d
+      - name: Wait for application services
+        run: node tools/dev/wait-for-services.mjs http://localhost:13000/login http://localhost:28000/readyz http://localhost:28080/readyz
+      - name: Production browser acceptance
+        env:
+          E2E_BASE_URL: http://localhost:13000
+          STUDIO_API_URL: http://localhost:28000
+          ORCHESTRATOR_URL: http://localhost:28080
+          E2E_MACHINE: "on"
+          E2E_PRODUCTION: "on"
+        run: pnpm --filter @context-studio/web e2e acceptance.spec.ts assembly.spec.ts clients.spec.ts screens.spec.ts security.spec.ts smoke.spec.ts
+      - name: Start component workshop
+        run: pnpm --filter @context-studio/web storybook --ci > .local/ci-storybook.log 2>&1 &
+      - run: node tools/dev/wait-for-services.mjs http://localhost:6006
+      - name: Component accessibility acceptance
+        env: { STORYBOOK_URL: "http://localhost:6006" }
+        run: pnpm --filter @context-studio/web e2e storybook.spec.ts
+      - name: Stop isolated containers
+        if: always()
+        run: docker compose --env-file .env -f infra/docker-compose.yml down

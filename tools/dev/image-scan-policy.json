@@ -1,0 +1,24 @@
+{
+  "gate": "fixable-high-critical",
+  "unfixed_policy": "Retain every finding in raw reports and summaries. Vendor-unfixed HIGH/CRITICAL findings remain an explicit production risk; passing this patch-availability gate is not a clean security report.",
+  "reviewed_nonruntime_sources": [
+    {
+      "id": "temporal-python-1.37.0-unbuilt-sdk-workspace",
+      "image": "context-studio-studio",
+      "vulnerability_id": "CVE-2026-18140",
+      "package": "aws-smithy-json",
+      "installed_version": "0.62.3",
+      "package_path": "opt/venv/lib/python3.12/site-packages/temporalio/bridge/sdk-core/Cargo.lock",
+      "temporal_version": "1.37.0",
+      "bridge_lock_sha256": "1706d4676f48813a02b0536e6efe87bd8dd69fc89cc5658bcb341fa28d13be60",
+      "source_lock_sha256": "8f8d4f53c7ffca64393272cd1903097abeae23ab647d504cb1bfb41a240bcaae",
+      "reason": "The wheel includes the nested SDK workspace's independent source lockfile. The actual Python extension uses temporalio/bridge/Cargo.toml and its root Cargo.lock, which contains no aws-smithy-json package. Keep both lockfiles and the scanner finding; never remove evidence to satisfy the gate. Triage fails closed if the exact version, package, path or lock hashes change, or the actual bridge lock contains this package.",
+      "sources": [
+        "https://github.com/temporalio/sdk-python/blob/1.37.0/pyproject.toml#L243-L248",
+        "https://github.com/temporalio/sdk-python/blob/1.37.0/temporalio/bridge/Cargo.lock",
+        "https://doc.rust-lang.org/cargo/reference/workspaces.html",
+        "https://aws.amazon.com/security/security-bulletins/2026-067-aws/"
+      ]
+    }
+  ]
+}

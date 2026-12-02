@@ -50,7 +50,11 @@ pnpm e2e         # Playwright against running local services
 pnpm storybook   # component workshop
 ```
 
+Browser tests use an installed macOS Chrome when available, or Playwright's bundled Chromium. On a fresh machine, install it with `pnpm --filter @context-studio/web exec playwright install chromium`. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to choose another isolated test executable.
+
 The actual Go CEL test suite is the correctness gate. The old `nocel` subset must not certify application outcomes.
+
+After building images, run `node tools/dev/image-scan.mjs`. Its gate blocks fixable, untriaged HIGH/CRITICAL findings; [the image-scan runbook](tools/dev/IMAGE_SCAN.md) records retained vendor-unfixed Studio advisories and the exact reviewed source finding. These remain production release limitations.
 
 ## Running locally without containers
 

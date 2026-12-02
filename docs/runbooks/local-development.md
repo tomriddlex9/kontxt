@@ -6,6 +6,8 @@ Run `make doctor`, `make bootstrap`, then `make up`. The key setup command prese
 
 On a port conflict, stop only the conflicting Context Studio service or set an explicit alternative host mapping. Do not stop unrelated projects or remove volumes automatically.
 
+Browser mutation origins are checked against the actual direct Host, so changing `WEB_PORT` is supported. Behind a TLS proxy, configure `APP_ORIGIN` to the exact public HTTPS origin; it also controls Secure cookies. Forwarded authority headers do not grant trust. Leave it blank for direct local access.
+
 ## Dependency or schema failure
 
 `pnpm install --frozen-lockfile`, `uv sync --project services/studio --extra dev --frozen`, and `go mod download` reproduce locked application dependencies. Run `pnpm codegen:check` before debugging consumer type failures. Fix canonical schemas or seed data, regenerate, and rerun validation.

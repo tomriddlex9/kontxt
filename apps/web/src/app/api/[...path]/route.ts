@@ -4,6 +4,7 @@ import { upstreamFetch } from "@/lib/server/upstream-fetch";
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/server/logger";
 import { cookies } from "next/headers";
+import { publicOrigin } from "@/lib/server/public-origin";
 import { studioUrl } from "@/lib/server/studio";
 export const runtime = "nodejs";
 const mutating = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -29,9 +30,10 @@ async function proxyRequest(
       { status: 400 },
     );
   const path = segments.join("/");
+  const origin = publicOrigin(req);
   if (
     mutating.has(req.method) &&
-    req.headers.get("origin") !== req.nextUrl.origin
+    (!origin || req.headers.get("origin") !== origin.origin)
   )
     return NextResponse.json(
       {
@@ -207,9 +209,7 @@ async function proxyRequest(
       result.cookies.set("cs_session", data.session_token, {
         httpOnly: true,
         sameSite: "lax",
-        secure: !["localhost", "127.0.0.1", "[::1]"].includes(
-          req.nextUrl.hostname,
-        ),
+        secure: origin?.protocol === "https:",
         path: "/",
         maxAge: 60 * 60 * 12,
       });
