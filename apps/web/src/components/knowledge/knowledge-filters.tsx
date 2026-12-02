@@ -2,7 +2,15 @@
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-export function KnowledgeFilters({ q, domain }: { q: string; domain: string }) {
+export function KnowledgeFilters({
+  q,
+  domain,
+  view = "live",
+}: {
+  q: string;
+  domain: string;
+  view?: string;
+}) {
   const router = useRouter();
   return (
     <div className="mt-6 flex flex-wrap items-end gap-3">
@@ -18,9 +26,11 @@ export function KnowledgeFilters({ q, domain }: { q: string; domain: string }) {
           const selected = String(data.get("domain") ?? "all");
           if (question) params.set("q", question);
           if (selected !== "all") params.set("domain", selected);
+          if (view !== "live") params.set("view", view);
           router.replace(`/knowledge${params.size ? `?${params}` : ""}`);
         }}
       >
+        <input type="hidden" name="view" value={view} />
         <label className="min-w-48 flex-1 text-xs">
           Search knowledge
           <Input

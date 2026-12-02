@@ -42,21 +42,32 @@ function crumbs(
 }
 
 export function Topbar() {
-  const { contexts, kps, employees, user } = useWorkspace();
+  const { contexts, kps, dataProducts, employees, user } = useWorkspace();
   const path = usePathname();
   const { engineerView, setEngineerView, previewAs, setPreviewAs } = useUi();
-  const c = crumbs(path, contexts, kps);
+  const c = crumbs(path, contexts, kps)
+    .map((crumb) => ({
+      ...crumb,
+      label:
+        dataProducts.find((product) => crumb.href.endsWith(`/${product.id}`))
+          ?.name ??
+        (crumb.href.match(/\/runs\/[^/]+$/) ? "Saved run" : crumb.label),
+    }))
+    .filter((crumb) => !crumb.href.endsWith("/products"));
   return (
-    <div>
-      <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:px-6">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="sticky top-0 z-20">
+      <div className="flex h-14 items-center justify-between gap-2 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:gap-4 sm:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <MobileNav />
           <nav aria-label="Breadcrumb" className="min-w-0">
             <ol className="flex items-center gap-1.5 text-[13px]">
               {c.map((x, i) => (
-                <li key={x.href} className="flex min-w-0 items-center gap-1.5">
+                <li
+                  key={x.href}
+                  className={`min-w-0 items-center gap-1.5 ${i < c.length - 1 ? "hidden sm:flex" : "flex"}`}
+                >
                   {i > 0 && (
-                    <span className="text-ink-2" aria-hidden>
+                    <span className="hidden text-ink-2 sm:inline" aria-hidden>
                       /
                     </span>
                   )}
@@ -64,6 +75,7 @@ export function Topbar() {
                     <span
                       className="truncate font-medium text-ink"
                       aria-current="page"
+                      title={x.label}
                     >
                       {x.label}
                     </span>
@@ -83,7 +95,8 @@ export function Topbar() {
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <CommandMenu />
           <KpSyncBadge enabled={user.roles.includes("admin")} />
-          <span className="max-w-[90px] rounded-full border border-line bg-raised px-2 py-1 text-center text-xs text-ink-2 sm:max-w-none">
+          <span className="hidden items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface px-2 py-1 text-xs text-ink-2 sm:inline-flex">
+            <span className="size-1.5 rounded-full bg-ink-2" aria-hidden />
             {process.env.NEXT_PUBLIC_MOCKS === "on"
               ? "Mock fixture mode"
               : "Local synthetic data"}

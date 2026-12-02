@@ -18,22 +18,42 @@ export const metadata: Metadata = { title: "Knowledge" };
 export default async function KnowledgePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; domain?: string }>;
+  searchParams: Promise<{ q?: string; domain?: string; view?: string }>;
 }) {
   const { kps, contexts } = await bootstrap();
   const params = await searchParams;
   const q = params.q ?? "";
   const domain = params.domain ?? "all";
+  const views = ["live", "updated", "unused", "retired"];
+  const view = views.includes(params.view ?? "") ? params.view! : "live";
+  const usedBy = (id: string) =>
+    contexts.filter((d) => d.pins.some((p) => p.kpId === id));
+  const updated = (receivedAt: string) => {
+    const age = Date.now() - Date.parse(receivedAt);
+    return age >= 0 && age < 7 * 86400000;
+  };
+  const matchesView = (kp: (typeof kps)[number]) =>
+    view === "unused"
+      ? usedBy(kp.id).length === 0
+      : view === "updated"
+        ? updated(kp.receivedAt)
+        : kp.state === (view === "retired" ? "retired" : "live");
+  const viewHref = (value: string) => {
+    const next = new URLSearchParams();
+    next.set("view", value);
+    if (q) next.set("q", q);
+    if (domain !== "all") next.set("domain", domain);
+    return `/knowledge?${next}`;
+  };
   const filtered = kps.filter(
     (kp) =>
+      matchesView(kp) &&
       (domain === "all" || kp.domain === domain) &&
       (!q ||
         `${kp.name} ${kp.owner} ${kp.scopeIn}`
           .toLowerCase()
           .includes(q.toLowerCase())),
   );
-  const usedBy = (id: string) =>
-    contexts.filter((d) => d.pins.some((p) => p.kpId === id));
   const unused = kps.filter((k) => usedBy(k.id).length === 0);
   return (
     <>
@@ -46,24 +66,22 @@ export default async function KnowledgePage({
           label="Live"
           value={kps.filter((k) => k.state === "live").length}
           icon={<CircleCheck />}
-          href="/knowledge"
-          active
+          href={viewHref("live")}
+          active={view === "live"}
         />
         <StatCard
           label="Updated this week"
-          value={
-            kps.filter(
-              (k) => Date.now() - Date.parse(k.receivedAt) < 7 * 86400000,
-            ).length
-          }
+          value={kps.filter((k) => updated(k.receivedAt)).length}
           icon={<History />}
-          href="/knowledge"
+          href={viewHref("updated")}
+          active={view === "updated"}
         />
         <StatCard
           label="Not used by any Context"
           value={unused.length}
           icon={<Unlink />}
-          href="/knowledge"
+          href={viewHref("unused")}
+          active={view === "unused"}
           items={unused.map((k) => ({
             label: k.name,
             href: `/knowledge/${k.id}`,
@@ -73,10 +91,16 @@ export default async function KnowledgePage({
           label="Retired"
           value={kps.filter((k) => k.state === "retired").length}
           icon={<BookOpen />}
-          href="/knowledge"
+          href={viewHref("retired")}
+          active={view === "retired"}
         />
       </div>
-      <KnowledgeFilters key={`${q}:${domain}`} q={q} domain={domain} />
+      <KnowledgeFilters
+        key={`${q}:${domain}:${view}`}
+        q={q}
+        domain={domain}
+        view={view}
+      />
       {filtered.length === 0 ? (
         <div className="mt-6">
           <Empty
@@ -120,8 +144,9 @@ export default async function KnowledgePage({
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <Badge tone="brand" dot>
+                    <Badge tone={k.state === "live" ? "brand" : "neutral"} dot>
                       v{k.version}
+                      {k.state === "retired" && " · Retired"}
                     </Badge>
                   </td>
                   <td className="hidden px-4 py-3 text-ink-2 md:table-cell">

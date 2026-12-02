@@ -18,6 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { OutcomePill } from "@/components/shared/outcome-pill";
 import { ExceptionPanel } from "@/components/runs/exception-panel";
 import { Empty } from "@/components/shared/empty";
+import { runLabel } from "@/lib/run-label";
+import { formatDateTime } from "@/lib/format";
 export function RunsView({
   initialOutcomeValue,
 }: {
@@ -33,6 +35,7 @@ export function RunsView({
   const update = (key: string, value: string) => {
     const p = new URLSearchParams(params.toString());
     p.set(key, value);
+    p.delete("page");
     router.replace(`?${p}`);
   };
   const agents = useQuery({
@@ -73,6 +76,18 @@ export function RunsView({
       (mode === "all" || r.mode === mode) &&
       (context === "all" || r.contextId === context),
   );
+  const pageSize = 20;
+  const pageCount = Math.max(1, Math.ceil(list.length / pageSize));
+  const currentPage = Math.min(
+    pageCount,
+    Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1),
+  );
+  const start = (currentPage - 1) * pageSize;
+  const changePage = (value: number) => {
+    const next = new URLSearchParams(params.toString());
+    next.set("page", String(value));
+    router.replace(`?${next}`, { scroll: false });
+  };
   return (
     <>
       <PageHeader
@@ -168,44 +183,97 @@ export function RunsView({
             }
           />
         ) : (
-          <div className="overflow-auto rounded-lg border border-line bg-raised">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  <th className="p-3">Question</th>
-                  <th className="p-3">Context</th>
-                  <th className="p-3">Outcome</th>
-                  <th className="p-3">When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((r) => (
-                  <tr key={r.id} className="border-t border-line">
-                    <td className="max-w-md p-3">
-                      <Link
-                        href={`/contexts/${r.contextId}/runs/${r.id}`}
-                        className="underline"
-                      >
-                        {r.question}
-                      </Link>
-                    </td>
-                    <td className="p-3">
-                      {contexts.find((c) => c.id === r.contextId)?.name ??
-                        r.contextId}{" "}
-                      v{r.version}
-                      <p className="text-xs text-ink-2">{r.mode}</p>
-                    </td>
-                    <td className="p-3">
-                      <OutcomePill
-                        outcome={r.outcome}
-                        status={r.outcomeStatus}
-                      />
-                    </td>
-                    <td className="p-3 text-xs text-ink-2">{r.at}</td>
+          <div className="rounded-lg border border-line bg-raised">
+            <div
+              role="region"
+              aria-label="Saved runs table"
+              tabIndex={0}
+              className="overflow-x-auto rounded-t-lg"
+            >
+              <table className="w-full min-w-[720px] text-left text-[13px]">
+                <thead className="bg-surface text-xs text-ink-2">
+                  <tr>
+                    <th scope="col" className="w-[38%] px-4 py-3 font-medium">
+                      Question or request
+                    </th>
+                    <th scope="col" className="w-[28%] px-4 py-3 font-medium">
+                      Context
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Outcome
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      When
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {list.slice(start, start + pageSize).map((r) => (
+                    <tr
+                      key={r.id}
+                      className="border-t border-line hover:bg-surface"
+                    >
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/contexts/${r.contextId}/runs/${r.id}`}
+                          className="font-medium underline-offset-4 hover:underline"
+                        >
+                          {runLabel(
+                            r,
+                            contexts.find((c) => c.id === r.contextId)?.name,
+                          )}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3">
+                        {contexts.find((c) => c.id === r.contextId)?.name ??
+                          r.contextId}{" "}
+                        v{r.version}
+                        <p className="text-xs text-ink-2">{r.mode}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <OutcomePill
+                          outcome={r.outcome}
+                          status={r.outcomeStatus}
+                        />
+                      </td>
+                      <td className="tabular whitespace-nowrap px-4 py-3 text-xs text-ink-2">
+                        <time dateTime={r.at} title={r.at}>
+                          {formatDateTime(r.at)}
+                        </time>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <nav
+              aria-label="Saved runs pages"
+              className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3"
+            >
+              <p className="tabular text-xs text-ink-2" role="status">
+                {start + 1}–{Math.min(start + pageSize, list.length)} of{" "}
+                {list.length} saved runs
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={currentPage === 1}
+                  onClick={() => changePage(currentPage - 1)}
+                >
+                  Previous
+                </Button>
+                <span className="tabular text-xs text-ink-2">
+                  Page {currentPage} of {pageCount}
+                </span>
+                <Button
+                  size="sm"
+                  disabled={currentPage === pageCount}
+                  onClick={() => changePage(currentPage + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </nav>
           </div>
         ))}
       {type === "agents" && (
@@ -239,7 +307,7 @@ export function RunsView({
                     <p className="text-xs text-ink-2">
                       {contexts.find((c) => c.id === run.contextId)?.name ??
                         run.contextId}{" "}
-                      v{run.version} · {run.at}
+                      v{run.version} · {formatDateTime(run.at)}
                     </p>
                   </div>
                   <Badge>{run.status}</Badge>
@@ -284,7 +352,8 @@ export function RunsView({
                       {event.kpId
                         ? (findKp(event.kpId)?.name ?? event.kpId)
                         : "Unvalidated event"}{" "}
-                      {event.version && `v${event.version}`} · {event.at}
+                      {event.version && `v${event.version}`} ·{" "}
+                      {formatDateTime(event.at)}
                     </p>
                   </div>
                   <Badge

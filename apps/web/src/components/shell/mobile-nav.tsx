@@ -30,7 +30,10 @@ export function MobileNav() {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />
-        <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-72 bg-nav p-3 text-nav-ink">
+        <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-[min(288px,calc(100vw-32px))] overflow-y-auto overscroll-contain bg-nav p-3 text-nav-ink">
+          <Dialog.Description className="sr-only">
+            Navigate Context Studio and manage your session.
+          </Dialog.Description>
           <div className="mb-4 flex items-center justify-between px-1">
             <span className="flex items-center gap-2.5">
               <Logo className="size-7" />
@@ -54,6 +57,7 @@ export function MobileNav() {
                   <li key={n.href}>
                     <Link
                       href={n.href}
+                      aria-current={active ? "page" : undefined}
                       onClick={() => setOpen(false)}
                       className={cn(
                         "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[14px]",
@@ -62,7 +66,7 @@ export function MobileNav() {
                           : "text-nav-ink-2 hover:bg-nav-2 hover:text-nav-ink",
                       )}
                     >
-                      <n.icon className="size-4" />
+                      <n.icon className="size-4" aria-hidden />
                       {n.label}
                     </Link>
                   </li>

@@ -2,6 +2,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
 import { useWorkspace } from "@/lib/hooks/use-workspace";
 import { canAccess } from "@/lib/permissions";
 import { platformNav, adminNav } from "./nav-items";
@@ -50,10 +51,14 @@ export function CommandMenu() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
-        className="rounded-md border border-line bg-raised px-2 py-1 text-xs text-ink-2"
+        className="flex h-8 items-center gap-2 rounded-md border border-line bg-raised px-2 text-xs text-ink-2 hover:border-line-strong hover:text-ink"
         aria-label="Search Context Studio"
       >
-        Search <kbd className="ml-2 hidden sm:inline">⌘K</kbd>
+        <Search className="size-3.5" aria-hidden />
+        <span className="hidden sm:inline">Search</span>
+        <kbd className="hidden rounded border border-line bg-surface px-1 text-[11px] sm:inline">
+          ⌘K
+        </kbd>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/30" />

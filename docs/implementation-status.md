@@ -41,7 +41,7 @@ This records the local implementation and its verification. The product architec
 - The combined `make check` gate passes contracts/provenance, web lint/types/format/82 tests, strict mypy for all 73 application modules, Ruff, 136 Studio tests with actual PostgreSQL enabled, pinned Go lint/format/race and secret checks. No backend tests are skipped in that run.
 - Final hardened images built and started successfully. Real-service container authentication/four outcomes/saved packages, Linux worker startup, and mapped-port browser sign-in/Ask passed. Production CSP/nonces/navigation passed against the final web container. Dynamic publications remained discoverable after a runtime restart without replay.
 - Image scans: Web and Go have zero HIGH/CRITICAL findings. Studio retains 53 vendor-unfixed OS occurrences and one narrowly reviewed noncompiled source finding; there are zero fixable untriaged findings. This is a local patch-availability gate, not a clean production security claim. See `tools/dev/IMAGE_SCAN.md` for exact evidence and deployment limitations.
-- CI now runs source/image scans, isolated container browser acceptance (including machine lifecycle and CSP), and component accessibility checks. Remote CI has not run because GitHub publication remains pending.
+- CI runs source/image scans, isolated container browser acceptance (including machine lifecycle and CSP), and component accessibility checks. [All five GitHub CI jobs passed for `dda3e95`](https://github.com/tomriddlex9/kontxt/actions/runs/46818479549), including the corrected Storybook accessibility configuration.
 
 ## Completion audit additions
 
@@ -58,6 +58,8 @@ This records the local implementation and its verification. The product architec
 
 ## Explicitly deferred by approved scope
 
+The latest [UI review](ui-improvement-plan.md) corrects sticky/mobile navigation, saved-run labels and pagination, Ask presentation/retry behavior, catalog filtering and Knowledge status navigation. The complete local gate passes with 85 frontend tests and 136 Studio tests; all 21 production browser scenarios and the 150-story accessibility audit pass.
+
 Cloud infrastructure, directory SSO, real Helio/Event Hubs access, production data connectors and CDC feeds, external email/Teams delivery, private production model endpoints, managed-key/WORM cloud storage, organizational review and production deployment. Local adapters are identified accurately and do not claim these integrations. Human pilot/review and production penetration/capacity assessments require the relevant organization and environment.
 
 ## Milestones
@@ -69,4 +71,4 @@ Cloud infrastructure, directory SSO, real Helio/Event Hubs access, production da
 - Completion audit milestone: source/provenance, schema/trace correctness, genuine sample/proposal flows, workflow concurrency/recovery and expanded accessibility evidence. Detailed observed results and remaining external acceptance are in `completion-audit.md`.
 - Scaffold completion milestone: full UI catalogue, recorded fixtures, strict Python, pinned Go tools, identity quotas, body limits and per-agent evaluation artifacts, verified against the complete local acceptance path.
 
-Milestones are committed locally on `codex/context-studio`. GitHub publication is pending explicit approval of the destination requested after the automatic approval review blocked the first push.
+Milestones through `dda3e95` are published to `tomriddlex9/kontxt` on `codex/context-studio`. The subsequent UI review, fixes and merge verification are recorded in [the UI delivery review](ui-improvement-plan.md). Production go-live and external organizational acceptance remain separate.

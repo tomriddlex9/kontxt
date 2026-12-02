@@ -28,6 +28,7 @@ import { Empty } from "@/components/shared/empty";
 import { MappingCanvas } from "@/components/mapping/canvas";
 import { ContractEditor } from "@/components/assembly/contract-editor";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Database } from "lucide-react";
 export function DataView({ tab }: { tab: string }) {
   const { dataProducts, glossary, findField, allFields, kps, user } =
     useWorkspace();
@@ -137,7 +138,7 @@ export function DataView({ tab }: { tab: string }) {
         description="Catalog metadata and business facts used by Contexts. Access grants are scoped separately and cannot be changed through catalog edits."
         actions={
           canEdit ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button onClick={createProduct}>Add data product</Button>
               <Button onClick={createTerm}>Add business term</Button>
             </div>
@@ -374,16 +375,47 @@ export function DataView({ tab }: { tab: string }) {
             {dataProducts.map((dp) => (
               <Panel key={dp.id}>
                 <PanelHeader
-                  title={dp.name}
-                  description={`Owned by ${dp.owner}`}
-                  actions={<Badge>{dp.access}</Badge>}
+                  title={
+                    <span className="flex items-center gap-2">
+                      <Database
+                        className="size-4 shrink-0 text-ink-2"
+                        aria-hidden
+                      />
+                      {dp.name}
+                    </span>
+                  }
+                  description={dp.system}
+                  actions={
+                    <Badge
+                      tone={
+                        dp.access === "granted"
+                          ? "brand"
+                          : dp.access === "none"
+                            ? "neutral"
+                            : "warn"
+                      }
+                    >
+                      {
+                        {
+                          granted: "Granted",
+                          test: "Test only",
+                          none: "No access",
+                          requested: "Requested",
+                        }[dp.access]
+                      }
+                    </Badge>
+                  }
                 />
                 <div className="p-4 text-sm">
-                  <p>
+                  <p className="text-xs text-ink-2">
+                    Owned by{" "}
+                    <span className="font-medium text-ink">{dp.owner}</span>
+                  </p>
+                  <p className="mt-2 tabular text-[13px] text-ink-2">
                     {dp.tables.reduce((sum, t) => sum + t.fields.length, 0)}{" "}
                     available fields
                   </p>
-                  <div className="mt-3 flex gap-3">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                     <Link
                       className="underline"
                       href={`/data/products/${dp.id}`}

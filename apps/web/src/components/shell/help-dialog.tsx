@@ -4,7 +4,10 @@ import { HelpCircle } from "lucide-react";
 export function HelpDialog() {
   return (
     <Dialog.Root>
-      <Dialog.Trigger aria-label="Help" className="text-ink-2 hover:text-ink">
+      <Dialog.Trigger
+        aria-label="Help"
+        className="grid size-8 place-items-center rounded-md text-ink-2 hover:bg-sunken hover:text-ink"
+      >
         <HelpCircle className="size-4" />
       </Dialog.Trigger>
       <Dialog.Portal>

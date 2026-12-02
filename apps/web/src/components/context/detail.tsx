@@ -22,6 +22,8 @@ import { LifecycleActions } from "./lifecycle-actions";
 import { TrustChips } from "./trust-chips";
 import { VersionRail } from "./version-rail";
 import { LogicFlow } from "./logic-flow";
+import { runLabel } from "@/lib/run-label";
+import { formatDateTime } from "@/lib/format";
 export function ContextDetail({ context }: { context: Context }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -278,9 +280,11 @@ export function ContextDetail({ context }: { context: Context }) {
                         <li key={r.id}>
                           <Link
                             href={`/contexts/${d.id}/runs/${r.id}`}
-                            className="flex justify-between p-4 text-sm"
+                            className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm hover:bg-surface"
                           >
-                            <span>{r.question}</span>
+                            <span className="min-w-0 flex-1">
+                              {runLabel(r, d.name)}
+                            </span>
                             <OutcomePill
                               outcome={r.outcome}
                               status={r.outcomeStatus}
@@ -307,7 +311,7 @@ export function ContextDetail({ context }: { context: Context }) {
                       href={`/contexts/${d.id}/runs/${r.id}`}
                       className="mt-3 block text-sm underline"
                     >
-                      Open package from {r.at}
+                      Open package from {formatDateTime(r.at)}
                     </Link>
                   ))}
                 {!runs.some((r) => r.contextId === d.id) && (
@@ -318,7 +322,7 @@ export function ContextDetail({ context }: { context: Context }) {
               </Panel>
             </TabsContent>
           </Tabs>
-          <aside className="space-y-4">
+          <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
             <VersionRail
               versions={detail?.versions}
               current={d.version}

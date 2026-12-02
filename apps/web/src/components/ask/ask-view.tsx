@@ -5,7 +5,7 @@ import { useRuntimeContexts } from "@/lib/hooks/use-runtime-contexts";
 import { canAccess } from "@/lib/permissions";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, ArrowUpRight, MessageSquareText } from "lucide-react";
 import { api, json } from "@/lib/api/client";
 import type { ContextPackage } from "@/lib/contracts/models";
 import { useWorkspace, useRefreshWorkspace } from "@/lib/hooks/use-workspace";
@@ -13,6 +13,8 @@ import { useUi } from "@/lib/store";
 import { AnswerCard } from "./answer-card";
 import { Understood } from "./understood";
 import { ErrorState } from "@/components/shared/error-state";
+import { OutcomePill } from "@/components/shared/outcome-pill";
+import { Select } from "@/components/ui/input";
 const examples = [
   "Can Priya take 5 days leave from 14 Dec and then work from Dubai for 10 days?",
   "Can Rahul work from Dubai for 12 days after 5 days leave from 14 Dec?",
@@ -28,6 +30,9 @@ export function AskView() {
   const [pkg, setPackage] = useState<ContextPackage>();
   const previewAs = useUi((s) => s.previewAs);
   const { runs, user, kps } = useWorkspace();
+  const recentQuestions = runs
+    .filter((run) => run.mode === "live" && run.question.trim())
+    .slice(0, 5);
   const unavailable = Boolean(
     selectedId &&
     runtime.isSuccess &&
@@ -79,22 +84,36 @@ export function AskView() {
     resetRerun();
   }, [previewAs, selectedId, resetAsk, resetRerun]);
   const pending = ask.isPending || rerun.isPending;
+  const submitQuestion = (text: string) => {
+    if (blocked || pending || text.trim().length < 3) return;
+    setQuestion(text);
+    setPackage(undefined);
+    rerun.reset();
+    ask.mutate(text);
+  };
   return (
     <div className="mx-auto max-w-3xl">
-      <h1
-        className={`font-semibold ${pkg ? "text-2xl" : "pt-16 text-center text-[32px]"}`}
-      >
-        Ask about your policies
-      </h1>
-      <p className="mt-2 text-sm text-ink-2">
-        Approved rules, source citations and the facts behind every answer.
-      </p>
+      <div className={pkg ? "" : "pb-3 pt-8 text-center sm:pt-12"}>
+        {!pkg && (
+          <span className="mx-auto mb-5 grid size-10 place-items-center rounded-lg border border-line bg-raised text-brand-ink">
+            <MessageSquareText className="size-5" aria-hidden />
+          </span>
+        )}
+        <h1
+          className={`font-semibold tracking-[-0.02em] ${pkg ? "text-2xl" : "text-[28px] leading-9 sm:text-[32px] sm:leading-10"}`}
+        >
+          Ask about your policies
+        </h1>
+        <p className="mt-2 text-sm text-ink-2">
+          Approved rules, source citations and the facts behind every answer.
+        </p>
+      </div>
       <div className="mt-5">
         <label className="text-xs text-ink-2">
           Published Context
-          <select
+          <Select
             aria-label="Published Context"
-            className="mt-1 block max-w-full rounded border border-line bg-raised p-2 text-sm text-ink"
+            className="mt-1 block h-9 w-full max-w-full sm:w-auto"
             value={selectedId}
             disabled={runtime.isPending || runtime.isError}
             onChange={(event) => {
@@ -115,7 +134,7 @@ export function AskView() {
                 {item.name} · v{item.version}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {runtime.isPending && (
           <p role="status" className="mt-2 text-xs text-ink-2">
@@ -147,64 +166,92 @@ export function AskView() {
         )}
       </div>
       <form
-        className="mt-6 flex gap-2 rounded-lg border border-line bg-raised p-2"
+        className="mt-4 rounded-lg border border-line-strong bg-raised focus-within:border-ink"
         onSubmit={(event) => {
           event.preventDefault();
-          if (blocked) return;
-          setPackage(undefined);
-          rerun.reset();
-          ask.mutate(question);
+          submitQuestion(question);
         }}
       >
-        <label htmlFor="ask" className="sr-only">
+        <label
+          htmlFor="ask"
+          className="block px-4 pt-4 text-[13px] font-medium"
+        >
           Your question
         </label>
-        <input
+        <textarea
           id="ask"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Can Priya take leave, then work from Dubai?"
-          className="min-w-0 flex-1 bg-transparent px-2 text-sm"
+          className="block min-h-28 w-full resize-y bg-transparent px-4 py-3 text-sm leading-6 placeholder:text-ink-2 focus-visible:outline-offset-[-4px]"
+          rows={3}
+          aria-describedby="ask-hint"
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           required
           minLength={3}
           maxLength={500}
         />
-        <button
-          type="submit"
-          disabled={pending || blocked || question.trim().length < 3}
-          aria-label="Ask"
-          className="grid size-9 place-items-center rounded-md bg-ink text-white disabled:opacity-40"
-        >
-          <ArrowUp className="size-4" />
-        </button>
-      </form>
-      {!pkg && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {(previewAs
-            ? [
-                "Can I take 5 days leave from 14 Dec then work from Dubai for 10 days?",
-                "Can I take 3 days leave from 14 Dec?",
-              ]
-            : examples
-          ).map((text) => (
-            <button
-              key={text}
-              className="rounded-full border border-line bg-raised px-3 py-2 text-left text-xs"
-              onClick={() => {
-                setQuestion(text);
-                ask.mutate(text);
-              }}
-              disabled={pending || blocked}
-            >
-              {text}
-            </button>
-          ))}
+        <div className="flex items-center justify-between gap-3 rounded-b-lg border-t border-line bg-surface px-3 py-2">
+          <p id="ask-hint" className="text-xs text-ink-2">
+            Ctrl or ⌘ + Enter to ask
+          </p>
+          <button
+            type="submit"
+            disabled={pending || blocked || question.trim().length < 3}
+            aria-label="Ask"
+            className="inline-flex h-9 items-center gap-2 rounded-md bg-ink px-3 text-[13px] font-medium text-white hover:bg-ink/85 disabled:opacity-40"
+          >
+            {pending ? "Running…" : "Ask"}
+            <ArrowUp className="size-4" aria-hidden />
+          </button>
         </div>
+      </form>
+      {!pkg && !pending && (
+        <section className="mt-6" aria-label="Example questions">
+          <h2 className="mb-3 text-xs font-medium text-ink-2">
+            Try an example
+          </h2>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(previewAs
+              ? [
+                  "Can I take 5 days leave from 14 Dec then work from Dubai for 10 days?",
+                  "Can I take 3 days leave from 14 Dec?",
+                ]
+              : examples
+            ).map((text) => (
+              <button
+                key={text}
+                className="flex items-start justify-between gap-3 rounded-md border border-line bg-surface p-3 text-left text-[13px] leading-5 text-ink-2 hover:border-line-strong hover:bg-raised hover:text-ink disabled:opacity-50"
+                onClick={() => submitQuestion(text)}
+                disabled={pending || blocked}
+              >
+                {text}
+                <ArrowUpRight
+                  className="mt-0.5 size-3.5 shrink-0"
+                  aria-hidden
+                />
+              </button>
+            ))}
+          </div>
+        </section>
       )}
       {(ask.isError || rerun.isError) && (
         <ErrorState
           error={ask.error ?? rerun.error}
-          retry={blocked ? undefined : () => ask.mutate(question)}
+          retry={
+            blocked
+              ? undefined
+              : () => {
+                  if (rerun.isError && rerun.variables)
+                    rerun.mutate(rerun.variables);
+                  else submitQuestion(question);
+                }
+          }
         />
       )}
       <div aria-live="polite" aria-busy={pending} className="mt-6 space-y-4">
@@ -232,25 +279,25 @@ export function AskView() {
       {!pkg && !previewAs && (
         <section className="mt-12">
           <h2 className="text-sm font-semibold">Recent questions</h2>
-          {runs.length === 0 ? (
+          {recentQuestions.length === 0 ? (
             <p className="mt-3 text-sm text-ink-2">
               Your saved runs will appear here after you ask a question.
             </p>
           ) : (
             <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-raised">
-              {runs
-                .filter((r) => r.mode === "live")
-                .slice(0, 5)
-                .map((r) => (
-                  <li key={r.id}>
-                    <a
-                      className="block p-3 text-sm hover:bg-surface"
-                      href={`/contexts/${r.contextId}/runs/${r.id}`}
-                    >
+              {recentQuestions.map((r) => (
+                <li key={r.id}>
+                  <a
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 text-[13px] hover:bg-surface"
+                    href={`/contexts/${r.contextId}/runs/${r.id}`}
+                  >
+                    <span className="min-w-0 flex-1 basis-64">
                       {r.question}
-                    </a>
-                  </li>
-                ))}
+                    </span>
+                    <OutcomePill outcome={r.outcome} status={r.outcomeStatus} />
+                  </a>
+                </li>
+              ))}
             </ul>
           )}
         </section>

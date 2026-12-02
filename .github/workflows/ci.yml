@@ -119,7 +119,7 @@ jobs:
           E2E_RUNTIME_URL: http://localhost:28080
           E2E_MACHINE: "on"
           E2E_PRODUCTION: "on"
-        run: pnpm --filter @context-studio/web e2e acceptance.spec.ts assembly.spec.ts clients.spec.ts screens.spec.ts security.spec.ts smoke.spec.ts mapping-sample.spec.ts proposal-change.spec.ts route-states.spec.ts
+        run: pnpm --filter @context-studio/web e2e acceptance.spec.ts assembly.spec.ts clients.spec.ts screens.spec.ts security.spec.ts smoke.spec.ts mapping-sample.spec.ts proposal-change.spec.ts route-states.spec.ts ui-regressions.spec.ts
       - name: Start component workshop
         run: pnpm --filter @context-studio/web storybook --ci > .local/ci-storybook.log 2>&1 &
       - run: node tools/dev/wait-for-services.mjs http://localhost:6006
