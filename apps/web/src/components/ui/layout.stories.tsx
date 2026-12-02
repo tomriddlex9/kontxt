@@ -73,7 +73,7 @@ import {
 } from "./sidebar";
 const meta = {
   title: "UI/Layout",
-  parameters: { layout: "padded", a11y: { manual: true } },
+  parameters: { layout: "padded" },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj;

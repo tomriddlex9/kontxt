@@ -68,7 +68,7 @@ import { Toaster } from "./sonner";
 import { toast } from "sonner";
 const meta = {
   title: "UI/Overlays",
-  parameters: { layout: "padded", a11y: { manual: true } },
+  parameters: { layout: "padded" },
   decorators: [
     (Story) => (
       <TooltipProvider delayDuration={0}>

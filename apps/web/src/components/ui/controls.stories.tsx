@@ -34,7 +34,7 @@ import {
 } from "./form";
 const meta = {
   title: "UI/Controls",
-  parameters: { layout: "padded", a11y: { manual: true } },
+  parameters: { layout: "padded" },
   decorators: [
     (Story) => (
       <div className="max-w-xl space-y-4">
