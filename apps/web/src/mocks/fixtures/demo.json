@@ -1,0 +1,2330 @@
+{
+  "kps": [
+    {
+      "id": "kp_7a1cfee662e4",
+      "name": "Working Hours, Attendance, and Leave Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        15,
+        15
+      ],
+      "businessContext": "Covers working hours, attendance expectations, official holidays, and leave management rules for employees: core business hours, flexible timing windows, attendance reporting, and eligibility for privilege, casual, sick, maternity, paternity, adoption, relocation and unpaid leave.",
+      "scopeIn": "Core business hours, flexi reporting, absenteeism notification, public holidays, privilege leave (accrual, encashment, advance notice), casual leave, sick leave (medical certificate), maternity, adoption, paternity, relocation and unpaid leave.",
+      "scopeOut": "Performance reviews, compensation bands, expense reimbursements, travel allowances, and termination procedures not related to attendance.",
+      "stakeholders": [
+        "All Employees",
+        "People Managers",
+        "Human Resources Department",
+        "Information Systems Group (ISG) Managers"
+      ],
+      "preconditions": [
+        "Employee must be an active employee of the company.",
+        "For tenure-based leaves, the employee must meet the minimum continuous service requirement."
+      ],
+      "rules": [
+        {
+          "id": "R1",
+          "n": 1,
+          "compile": "confirmed",
+          "page": 14,
+          "when": "an employee works normal daily hours in India",
+          "then": "normal working hours are 9.00 am to 5.30 pm with a half-hour lunch break; flexi reporting is between 8.30 am and 9.30 am, and the employee must be available during core hours of 10.00 am to 4.00 pm.",
+          "params": [
+            {
+              "name": "Core business hours",
+              "value": "10.00 am to 4.00 pm"
+            },
+            {
+              "name": "Normal working hours",
+              "value": "9.00 am to 5.30 pm"
+            },
+            {
+              "name": "Flexi reporting window",
+              "value": "8.30 am to 9.30 am"
+            }
+          ],
+          "exceptions": "Employees must accommodate global collaboration outside core hours when required.",
+          "appliesWhen": "Standard working days and daily operational schedules.",
+          "cel": "request.time >= time('10:00') && request.time <= time('16:00')"
+        },
+        {
+          "id": "R2",
+          "n": 2,
+          "compile": "auto",
+          "page": 14,
+          "when": "an employee is unable to report to work or a meeting due to illness or emergency",
+          "then": "the employee informs their manager before the start of the working day.",
+          "params": [
+            {
+              "name": "Notification deadline",
+              "value": "Before start of working day"
+            }
+          ],
+          "appliesWhen": "Unplanned absence."
+        },
+        {
+          "id": "R4",
+          "n": 4,
+          "compile": "confirmed",
+          "page": 15,
+          "when": "a calendar year begins",
+          "then": "employees receive 12 public holidays, including 3 compulsory holidays (Jan 26, Aug 15, Oct 2).",
+          "params": [
+            {
+              "name": "Annual public holidays",
+              "value": "12 days"
+            }
+          ],
+          "appliesWhen": "Start of each calendar year."
+        },
+        {
+          "id": "R5",
+          "n": 5,
+          "compile": "confirmed",
+          "page": 16,
+          "when": "a regular full-time employee has served 240 days or more during a continuous 12-month period",
+          "then": "the employee is entitled to 15 days of privilege leave per 12-month period.",
+          "params": [
+            {
+              "name": "Service requirement",
+              "value": "240 days"
+            },
+            {
+              "name": "Entitlement",
+              "value": "15 days per 12 months"
+            }
+          ],
+          "appliesWhen": "Privilege leave eligibility.",
+          "cel": "employee.service_days >= 240 && employee.employment_type == 'Full-time'"
+        },
+        {
+          "id": "R6",
+          "n": 6,
+          "compile": "check",
+          "page": 16,
+          "when": "an employee holds unused privilege leave balance",
+          "then": "balance accrues up to 60 days; up to 8 days per year may be encashed.",
+          "params": [
+            {
+              "name": "Maximum accrual",
+              "value": "60 days"
+            },
+            {
+              "name": "Encashment cap",
+              "value": "8 days per year"
+            }
+          ],
+          "appliesWhen": "Year-end balance processing.",
+          "cel": "min(leave.pl_balance, 60)"
+        },
+        {
+          "id": "R7",
+          "n": 7,
+          "compile": "confirmed",
+          "page": 17,
+          "when": "an employee intends to take privilege leave",
+          "then": "the employee applies at least 7 full working days in advance and gets manager approval.",
+          "params": [
+            {
+              "name": "Advance notice",
+              "value": "7 working days"
+            }
+          ],
+          "appliesWhen": "Planned privilege leave.",
+          "cel": "request.notice_working_days >= 7"
+        },
+        {
+          "id": "R9",
+          "n": 9,
+          "compile": "auto",
+          "page": 18,
+          "when": "an employee takes sick leave for more than 3 days",
+          "then": "a medical certificate is required.",
+          "params": [
+            {
+              "name": "Certificate threshold",
+              "value": "More than 3 days"
+            }
+          ],
+          "appliesWhen": "Sick leave.",
+          "cel": "request.days > 3 ? leave.certificate_url != '' : true"
+        }
+      ],
+      "thresholds": [
+        "Core business hours: 10.00 am to 4.00 pm",
+        "Normal working hours: 9.00 am to 5.30 pm (0.5 hour lunch)",
+        "Annual public holidays: 12 days (3 compulsory)",
+        "Privilege leave service requirement: 240 days in 12 months",
+        "Privilege leave entitlement: 15 days per 12 months",
+        "Privilege leave maximum accrual: 60 days",
+        "Privilege leave encashment cap: 8 days per year",
+        "Privilege leave advance notice: 7 working days",
+        "Casual leave: 6 days per calendar year",
+        "Sick leave: 6 days per calendar year",
+        "Sick leave certificate threshold: more than 3 days",
+        "Maternity leave: 12 weeks (6 more with complications)"
+      ],
+      "businessInfo": [
+        "Employee service tenure and employment type",
+        "Leave category requested",
+        "Requested leave start date and duration",
+        "Advance notice submission date",
+        "Manager approval status",
+        "ISG Manager notification status",
+        "Medical certificate (sick leave over 3 days)",
+        "City relocation confirmation"
+      ],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved for catalog search check. Effective today so the product is live.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        },
+        {
+          "version": "0.9",
+          "note": "Conditions narrowed to the waiting period and the amount in the document.",
+          "by": "Sample",
+          "at": "2026-10-16",
+          "sample": true
+        },
+        {
+          "version": "0.8",
+          "note": "Taken from the source document.",
+          "by": "Sample",
+          "at": "2026-09-19",
+          "sample": true
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_remote_002",
+      "name": "Remote Work Policy",
+      "domain": "HR",
+      "owner": "hr-policy@virtusa.com",
+      "version": "1.4",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-05-01",
+      "rulesTraced": [
+        6,
+        6
+      ],
+      "businessContext": "Defines when employees may work remotely, including from abroad, and the approvals and limits that apply.",
+      "scopeIn": "Remote work in country and abroad, annual limits, approvals, destination rules.",
+      "scopeOut": "Tax residency advice, relocation.",
+      "stakeholders": [
+        "All Employees",
+        "People Managers",
+        "Global Mobility"
+      ],
+      "preconditions": [
+        "Employee has completed probation."
+      ],
+      "rules": [
+        {
+          "id": "R1",
+          "n": 1,
+          "compile": "confirmed",
+          "page": 3,
+          "when": "an employee is on probation",
+          "then": "the employee cannot work from abroad.",
+          "params": [
+            {
+              "name": "Probation",
+              "value": "180 days"
+            }
+          ],
+          "appliesWhen": "Any remote request.",
+          "cel": "employee.service_days >= 180"
+        },
+        {
+          "id": "R2",
+          "n": 2,
+          "compile": "confirmed",
+          "page": 4,
+          "when": "an employee works from abroad",
+          "then": "total days abroad must not exceed 40 working days per calendar year.",
+          "params": [
+            {
+              "name": "Annual cap",
+              "value": "40 working days"
+            }
+          ],
+          "appliesWhen": "Remote work abroad.",
+          "cel": "remote.days_used + request.abroad_days <= 40"
+        },
+        {
+          "id": "R4",
+          "n": 4,
+          "compile": "auto",
+          "page": 5,
+          "when": "an employee requests to work from abroad",
+          "then": "the manager approves in advance and the destination is on the approved list.",
+          "params": [
+            {
+              "name": "Approval",
+              "value": "Manager, in advance"
+            }
+          ],
+          "appliesWhen": "Remote work abroad.",
+          "cel": "request.destination in approved_destinations"
+        }
+      ],
+      "thresholds": [
+        "Probation: 180 days",
+        "Abroad cap: 40 working days per year (was 30 in v1.3)"
+      ],
+      "businessInfo": [
+        "Remote days used this year",
+        "Destination country",
+        "Manager approval status"
+      ],
+      "versions": [
+        {
+          "version": "1.4",
+          "note": "Annual abroad cap raised from 30 to 40 working days.",
+          "by": "HR Policy Team",
+          "at": "2026-11-24"
+        },
+        {
+          "version": "1.3",
+          "note": "Destination list updated.",
+          "by": "HR Policy Team",
+          "at": "2026-06-02"
+        }
+      ],
+      "receivedAt": "2026-11-24T16:05:00+05:30"
+    },
+    {
+      "id": "kp_infosec_003",
+      "name": "Information Security Policy",
+      "domain": "IT",
+      "owner": "it-security@virtusa.com",
+      "version": "3.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-03-15",
+      "rulesTraced": [
+        9,
+        9
+      ],
+      "businessContext": "Security controls for company devices, networks and data, including work outside the office.",
+      "scopeIn": "Device controls, VPN, data handling.",
+      "scopeOut": "Physical office security.",
+      "stakeholders": [
+        "All Employees",
+        "ISG"
+      ],
+      "preconditions": [],
+      "rules": [
+        {
+          "id": "R5",
+          "n": 5,
+          "compile": "confirmed",
+          "page": 9,
+          "when": "an employee works outside a company office",
+          "then": "they use a company laptop enrolled in the VPN.",
+          "params": [
+            {
+              "name": "Device",
+              "value": "Company laptop with VPN"
+            }
+          ],
+          "appliesWhen": "Remote work.",
+          "cel": "device.vpn_enrolled == true"
+        }
+      ],
+      "thresholds": [],
+      "businessInfo": [
+        "Company laptop with VPN enrolled"
+      ],
+      "versions": [
+        {
+          "version": "3.0",
+          "note": "Annual refresh.",
+          "by": "IT Security Office",
+          "at": "2026-03-15"
+        }
+      ],
+      "receivedAt": "2026-03-15T09:00:00+05:30"
+    },
+    {
+      "id": "kp_benefits_004",
+      "name": "Employee Benefits and Welfare Schemes Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        10,
+        10
+      ],
+      "businessContext": "Employee Benefits and Welfare Schemes Policy, received from the KP egress.",
+      "scopeIn": "See source document.",
+      "scopeOut": "See source document.",
+      "stakeholders": [
+        "All Employees"
+      ],
+      "preconditions": [],
+      "rules": [],
+      "thresholds": [],
+      "businessInfo": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved and put into service.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_separation_005",
+      "name": "Employment Separation Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        10,
+        10
+      ],
+      "businessContext": "Employment Separation Policy, received from the KP egress.",
+      "scopeIn": "See source document.",
+      "scopeOut": "See source document.",
+      "stakeholders": [
+        "All Employees"
+      ],
+      "preconditions": [],
+      "rules": [],
+      "thresholds": [],
+      "businessInfo": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved and put into service.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_confidential_006",
+      "name": "Confidentiality and Intellectual Property Rights Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        10,
+        10
+      ],
+      "businessContext": "Confidentiality and Intellectual Property Rights Policy, received from the KP egress.",
+      "scopeIn": "See source document.",
+      "scopeOut": "See source document.",
+      "stakeholders": [
+        "All Employees"
+      ],
+      "preconditions": [],
+      "rules": [],
+      "thresholds": [],
+      "businessInfo": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved and put into service.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_ethics_007",
+      "name": "Business Ethics and Standards of Conduct Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        10,
+        10
+      ],
+      "businessContext": "Business Ethics and Standards of Conduct Policy, received from the KP egress.",
+      "scopeIn": "See source document.",
+      "scopeOut": "See source document.",
+      "stakeholders": [
+        "All Employees"
+      ],
+      "preconditions": [],
+      "rules": [],
+      "thresholds": [],
+      "businessInfo": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved and put into service.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    }
+  ],
+  "dataProducts": [
+    {
+      "id": "dp_hris",
+      "name": "HRIS",
+      "system": "Employee master",
+      "owner": "HRIS team",
+      "access": "granted",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
+      "tables": [
+        {
+          "name": "employee",
+          "fields": [
+            {
+              "id": "hris.employee.employee_id",
+              "name": "employee_id",
+              "type": "id",
+              "samples": [
+                "E1042",
+                "E1107",
+                "E1219"
+              ],
+              "description": "Employee identifier"
+            },
+            {
+              "id": "hris.employee.full_name",
+              "name": "full_name",
+              "type": "text",
+              "pii": true,
+              "samples": [
+                "P*** S***",
+                "R*** V***",
+                "A*** N***"
+              ],
+              "description": "Legal name"
+            },
+            {
+              "id": "hris.employee.date_of_joining",
+              "name": "date_of_joining",
+              "type": "date",
+              "samples": [
+                "2025-09-28",
+                "2025-06-03",
+                "2026-07-28"
+              ],
+              "description": "First day of continuous service"
+            },
+            {
+              "id": "hris.employee.employment_type",
+              "name": "employment_type",
+              "type": "enum",
+              "samples": [
+                "Full-time",
+                "Full-time",
+                "Contract"
+              ],
+              "description": "Full-time or contract"
+            },
+            {
+              "id": "hris.employee.manager_id",
+              "name": "manager_id",
+              "type": "id",
+              "samples": [
+                "E0911",
+                "E0911",
+                "E0730"
+              ],
+              "description": "Reporting manager"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dp_leave",
+      "name": "Leave system",
+      "system": "Leave management",
+      "owner": "HR Operations",
+      "access": "granted",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
+      "tables": [
+        {
+          "name": "leave_balance",
+          "fields": [
+            {
+              "id": "leave.leave_balance.employee_id",
+              "name": "employee_id",
+              "type": "id",
+              "samples": [
+                "E1042",
+                "E1107"
+              ],
+              "description": "Employee identifier"
+            },
+            {
+              "id": "leave.leave_balance.pl_balance",
+              "name": "pl_balance",
+              "type": "number",
+              "samples": [
+                "18",
+                "9",
+                "0"
+              ],
+              "description": "Privilege leave days available"
+            }
+          ]
+        },
+        {
+          "name": "leave_requests",
+          "fields": [
+            {
+              "id": "leave.leave_requests.leave_type",
+              "name": "leave_type",
+              "type": "enum",
+              "samples": [
+                "PL",
+                "SL",
+                "CL"
+              ],
+              "description": "Leave category"
+            },
+            {
+              "id": "leave.leave_requests.approval_status",
+              "name": "approval_status",
+              "type": "enum",
+              "samples": [
+                "Approved",
+                "Pending",
+                "Rejected"
+              ],
+              "description": "Manager context on the request"
+            },
+            {
+              "id": "leave.leave_requests.certificate_url",
+              "name": "certificate_url",
+              "type": "text",
+              "samples": [
+                "(file)",
+                "",
+                "(file)"
+              ],
+              "description": "Uploaded medical certificate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dp_remote",
+      "name": "Remote work log",
+      "system": "Mobility",
+      "owner": "Global Mobility",
+      "access": "granted",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
+      "tables": [
+        {
+          "name": "remote_days",
+          "fields": [
+            {
+              "id": "remote.remote_days.days_used",
+              "name": "days_used",
+              "type": "number",
+              "samples": [
+                "12",
+                "26",
+                "0"
+              ],
+              "description": "Working days abroad this calendar year"
+            },
+            {
+              "id": "remote.remote_days.country",
+              "name": "country",
+              "type": "text",
+              "samples": [
+                "AE",
+                "SG",
+                "GB"
+              ],
+              "description": "Last destination"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dp_device",
+      "name": "Device inventory",
+      "system": "IT asset register",
+      "owner": "ISG",
+      "access": "none",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
+      "tables": [
+        {
+          "name": "device",
+          "fields": [
+            {
+              "id": "device.device.assigned_to",
+              "name": "assigned_to",
+              "type": "id",
+              "samples": [
+                "E1042",
+                "E1107"
+              ],
+              "description": "Employee the device is assigned to"
+            },
+            {
+              "id": "device.device.vpn_enrolled",
+              "name": "vpn_enrolled",
+              "type": "bool",
+              "samples": [
+                "true",
+                "true",
+                "false"
+              ],
+              "description": "VPN client enrolled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dp_payroll",
+      "name": "Payroll",
+      "system": "Finance",
+      "owner": "Finance Systems",
+      "access": "test",
+      "freshness": "Synthetic local fixture; runtime reports actual fetch freshness",
+      "tables": [
+        {
+          "name": "grade",
+          "fields": [
+            {
+              "id": "payroll.grade.band",
+              "name": "band",
+              "type": "enum",
+              "pii": true,
+              "samples": [
+                "B2",
+                "C1"
+              ],
+              "description": "Pay band"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "glossary": [
+    {
+      "id": "g_tenure",
+      "name": "Employee service tenure",
+      "type": "number",
+      "sourceKps": [
+        "kp_7a1cfee662e4",
+        "kp_remote_002"
+      ],
+      "target": {
+        "kind": "derived",
+        "expr": "today - date_of_joining",
+        "from": "hris.employee.date_of_joining"
+      },
+      "status": "suggested",
+      "reason": "No tenure field exists; calculated from date of joining, as in 3 other Contexts.",
+      "reuse": 3
+    },
+    {
+      "id": "g_emptype",
+      "name": "Employment type",
+      "type": "enum",
+      "sourceKps": [
+        "kp_7a1cfee662e4"
+      ],
+      "target": {
+        "kind": "field",
+        "fieldId": "hris.employee.employment_type"
+      },
+      "status": "confirmed",
+      "reason": "Same name and type.",
+      "reuse": 5
+    },
+    {
+      "id": "g_leavecat",
+      "name": "Leave category requested",
+      "type": "enum",
+      "sourceKps": [
+        "kp_7a1cfee662e4"
+      ],
+      "target": {
+        "kind": "field",
+        "fieldId": "leave.leave_requests.leave_type"
+      },
+      "status": "confirmed",
+      "reason": "Values PL, SL, CL match the leave categories in the policy.",
+      "reuse": 4
+    },
+    {
+      "id": "g_balance",
+      "name": "Privilege leave balance",
+      "type": "number",
+      "sourceKps": [
+        "kp_7a1cfee662e4"
+      ],
+      "target": {
+        "kind": "field",
+        "fieldId": "leave.leave_balance.pl_balance"
+      },
+      "status": "confirmed",
+      "reason": "Same meaning and unit (days).",
+      "reuse": 2
+    },
+    {
+      "id": "g_approval",
+      "name": "Manager approval status",
+      "type": "enum",
+      "sourceKps": [
+        "kp_7a1cfee662e4",
+        "kp_remote_002"
+      ],
+      "target": {
+        "kind": "field",
+        "fieldId": "leave.leave_requests.approval_status"
+      },
+      "status": "suggested",
+      "reason": "Similar meaning; test values are Approved, Pending, Rejected.",
+      "reuse": 0
+    },
+    {
+      "id": "g_cert",
+      "name": "Medical certificate",
+      "type": "text",
+      "sourceKps": [
+        "kp_7a1cfee662e4"
+      ],
+      "target": {
+        "kind": "field",
+        "fieldId": "leave.leave_requests.certificate_url"
+      },
+      "status": "suggested",
+      "reason": "Field description mentions a medical certificate upload.",
+      "reuse": 0
+    },
+    {
+      "id": "g_dates",
+      "name": "Requested start date and duration",
+      "type": "date",
+      "sourceKps": [
+        "kp_7a1cfee662e4"
+      ],
+      "target": {
+        "kind": "question"
+      },
+      "status": "suggested",
+      "reason": "Belongs to the request, not to a stored record.",
+      "reuse": 6
+    },
+    {
+      "id": "g_remote",
+      "name": "Remote days used this year",
+      "type": "number",
+      "sourceKps": [
+        "kp_remote_002"
+      ],
+      "target": {
+        "kind": "field",
+        "fieldId": "remote.remote_days.days_used"
+      },
+      "status": "confirmed",
+      "reason": "Same meaning and unit.",
+      "reuse": 1
+    },
+    {
+      "id": "g_vpn",
+      "name": "Company laptop with VPN",
+      "type": "bool",
+      "sourceKps": [
+        "kp_infosec_003"
+      ],
+      "target": {
+        "kind": "field",
+        "fieldId": "device.device.vpn_enrolled"
+      },
+      "status": "suggested",
+      "reason": "Boolean field named for VPN enrolment; linked through assigned_to.",
+      "reuse": 0
+    },
+    {
+      "id": "g_isg",
+      "name": "ISG manager notified",
+      "type": "bool",
+      "sourceKps": [
+        "kp_7a1cfee662e4"
+      ],
+      "target": {
+        "kind": "none"
+      },
+      "status": "unmapped",
+      "reason": "No field found in any connected data product.",
+      "reuse": 0
+    }
+  ],
+  "employees": [
+    {
+      "id": "E1042",
+      "name": "Priya Sharma",
+      "role": "Senior Engineer",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": 18,
+      "remoteDaysUsed": 12,
+      "laptopVpn": true,
+      "manager": "Kiran Rao"
+    },
+    {
+      "id": "E1107",
+      "name": "Rahul Verma",
+      "role": "Consultant",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-06-03",
+      "serviceDays": 540,
+      "plBalance": 9,
+      "remoteDaysUsed": 34,
+      "laptopVpn": true,
+      "manager": "Kiran Rao"
+    },
+    {
+      "id": "E1219",
+      "name": "Arjun Nair",
+      "role": "Associate",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2026-07-28",
+      "serviceDays": 120,
+      "plBalance": 0,
+      "remoteDaysUsed": 0,
+      "laptopVpn": true,
+      "manager": "Leela Menon"
+    },
+    {
+      "id": "E1301",
+      "name": "Meera Iyer",
+      "role": "Analyst",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-10-11",
+      "serviceDays": 410,
+      "plBalance": 14,
+      "remoteDaysUsed": 4,
+      "laptopVpn": null,
+      "manager": "Leela Menon"
+    }
+  ],
+  "inbox": [
+    {
+      "id": "ib1",
+      "group": "needs",
+      "kind": "policy_changed",
+      "title": "Remote Work Policy v1.4 is live",
+      "reason": "Work from abroad after leave uses v1.3. The abroad cap moved from 30 to 40 days; 3 examples change outcome.",
+      "action": "Re-test and upgrade",
+      "href": "/contexts/ctx_wfa/assemble?step=test",
+      "at": "2026-11-24 16:05"
+    },
+    {
+      "id": "ib2",
+      "group": "needs",
+      "kind": "cant_decide",
+      "title": "12 answers could not be decided this week",
+      "reason": "Laptop record missing in Device inventory for 4 employees. Owner: ISG.",
+      "action": "Assign to ISG",
+      "href": "/runs?verdict=cant",
+      "at": "2026-11-25 16:31"
+    },
+    {
+      "id": "ib3",
+      "group": "needs",
+      "kind": "suggested",
+      "title": "2 Contexts suggested by agents",
+      "reason": "Sick leave certificate check (from KP egress) and Relocation leave eligibility (from a Helio handoff).",
+      "action": "Review suggestions",
+      "href": "/contexts?state=suggested",
+      "at": "2026-11-25 10:30"
+    },
+    {
+      "id": "ib4",
+      "group": "needs",
+      "kind": "review",
+      "title": "Notice period and final settlement v1.0 is ready for review",
+      "reason": "11 of 11 examples pass. Your approval covers the HRIS fields it uses.",
+      "action": "Review",
+      "href": "/contexts/ctx_separation",
+      "at": "2026-11-25 09:12"
+    },
+    {
+      "id": "ib5",
+      "group": "needs",
+      "kind": "feedback",
+      "title": "Answer marked wrong by an HR agent",
+      "reason": "\"Balance after leave should exclude pending requests\" on run_8f1c.",
+      "action": "Open answer",
+      "href": "/contexts/ctx_pl_elig/runs/run_8f1c",
+      "at": "2026-11-25 17:01"
+    },
+    {
+      "id": "ib6",
+      "group": "waiting",
+      "kind": "access",
+      "title": "Access to Device inventory requested",
+      "reason": "Waiting on ISG for read access to device.vpn_enrolled. Requested 2 days ago.",
+      "action": "Send reminder",
+      "href": "/data?product=dp_device",
+      "at": "2026-11-23 11:40"
+    },
+    {
+      "id": "ib7",
+      "group": "waiting",
+      "kind": "approval",
+      "title": "Finance sign-off on meals abroad conflict",
+      "reason": "Travel Policy allows $60 a day; Global Mobility caps at $45.",
+      "action": "View request",
+      "href": "/contexts/ctx_meals_abroad",
+      "at": "2026-11-22 15:10"
+    },
+    {
+      "id": "ib8",
+      "group": "needs",
+      "kind": "expiring",
+      "title": "Meal allowance abroad is due for review on 9 Dec",
+      "reason": "Review-by date is 14 days away.",
+      "action": "Start review",
+      "href": "/contexts/ctx_meals_abroad",
+      "at": "2026-11-25 08:00"
+    },
+    {
+      "id": "ib9",
+      "group": "done",
+      "kind": "access",
+      "title": "Read access to Remote work log granted",
+      "reason": "Global Mobility approved for HR Mobility.",
+      "action": "View",
+      "href": "/data?product=dp_remote",
+      "at": "2026-11-20 13:22"
+    }
+  ],
+  "runs": [],
+  "fixtureDate": "2026-12-02",
+  "contexts": [
+    {
+      "id": "ctx_pl_elig",
+      "name": "Privilege leave eligibility",
+      "question": "Can this employee take privilege leave for these dates?",
+      "domain": "HR",
+      "owner": "Siddhant S.",
+      "state": "live",
+      "version": "1.2.0",
+      "liveVersion": "1.2.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave start date",
+        "Number of days"
+      ],
+      "askers": [
+        "Employees (about themselves)",
+        "People managers",
+        "HR agents"
+      ],
+      "callers": [
+        "Ask",
+        "HR bot (Teams)",
+        "Leave app"
+      ],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave"
+      ],
+      "examples": {
+        "pass": 18,
+        "total": 18
+      },
+      "cantDecideRate": 0.6,
+      "answers7d": [
+        42,
+        51,
+        38,
+        60,
+        57,
+        22,
+        18
+      ],
+      "reviewBy": "2027-02-06"
+    },
+    {
+      "id": "ctx_wfa",
+      "name": "Work from abroad after leave",
+      "question": "Can this employee take leave and then work from abroad?",
+      "domain": "HR",
+      "owner": "HR Mobility",
+      "state": "live",
+      "version": "1.3.0",
+      "liveVersion": "1.3.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave days",
+        "Destination",
+        "Days abroad"
+      ],
+      "askers": [
+        "HR agents",
+        "People managers"
+      ],
+      "callers": [
+        "Ask",
+        "HR bot (Teams)"
+      ],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "kpId": "kp_remote_002",
+          "version": "1.3",
+          "ruleIds": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "kpId": "kp_infosec_003",
+          "version": "3.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave",
+        "dp_remote",
+        "dp_device"
+      ],
+      "examples": {
+        "pass": 24,
+        "total": 24
+      },
+      "cantDecideRate": 3.8,
+      "answers7d": [
+        12,
+        18,
+        15,
+        21,
+        19,
+        7,
+        4
+      ],
+      "reviewBy": "2027-05-01",
+      "needsAttention": "Remote Work Policy v1.4 is live; this Context uses v1.3."
+    },
+    {
+      "id": "ctx_sick_cert",
+      "name": "Sick leave certificate check",
+      "question": "Does this sick leave need a medical certificate?",
+      "domain": "HR",
+      "owner": "Unassigned",
+      "state": "suggested",
+      "version": "0.1.0",
+      "outcomeType": "checklist",
+      "outcomes": [
+        "Certificate needed",
+        "Not needed",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Sick leave days"
+      ],
+      "askers": [
+        "Employees (about themselves)",
+        "People managers"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R9"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_leave"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 6
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-02-06",
+      "suggestedFrom": "egress",
+      "suggestedReason": "Rule 9 of the Working Hours, Attendance, and Leave Policy answers a yes/no question with one data field."
+    },
+    {
+      "id": "ctx_relocation",
+      "name": "Relocation leave eligibility",
+      "question": "Is this employee entitled to relocation leave?",
+      "domain": "HR",
+      "owner": "Pavankumar V",
+      "state": "suggested",
+      "version": "0.1.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "New city"
+      ],
+      "askers": [
+        "HR agents"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 4
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-02-06",
+      "suggestedFrom": "handoff",
+      "suggestedReason": "Sent from Helio's Handoff tray with the relocation leave rules selected."
+    },
+    {
+      "id": "ctx_separation",
+      "name": "Notice period and final settlement",
+      "question": "What notice period applies and what is in the final settlement?",
+      "domain": "HR",
+      "owner": "HR Operations",
+      "state": "in_review",
+      "version": "1.0.0",
+      "outcomeType": "checklist",
+      "outcomes": [
+        "Checklist",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Resignation date"
+      ],
+      "askers": [
+        "HR agents"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_separation_005",
+          "version": "1.0",
+          "ruleIds": []
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave"
+      ],
+      "examples": {
+        "pass": 11,
+        "total": 11
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-02-06"
+    },
+    {
+      "id": "ctx_welfare",
+      "name": "Welfare scheme eligibility",
+      "question": "Which welfare schemes is this employee eligible for?",
+      "domain": "HR",
+      "owner": "Siddhant S.",
+      "state": "draft",
+      "version": "0.3.0",
+      "outcomeType": "classification",
+      "outcomes": [
+        "List of schemes",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee"
+      ],
+      "askers": [
+        "Employees (about themselves)"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_benefits_004",
+          "version": "1.0",
+          "ruleIds": []
+        }
+      ],
+      "dataProducts": [
+        "dp_hris"
+      ],
+      "examples": {
+        "pass": 3,
+        "total": 7
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-02-06"
+    },
+    {
+      "id": "ctx_meals_abroad",
+      "name": "Meal allowance abroad",
+      "question": "What daily meal allowance applies on this trip?",
+      "domain": "Finance",
+      "owner": "Finance Travel Desk",
+      "state": "draft",
+      "version": "2.0.0",
+      "outcomeType": "value",
+      "outcomes": [
+        "Amount per day",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Destination",
+        "Trip dates"
+      ],
+      "askers": [
+        "Employees (about themselves)",
+        "Finance agents"
+      ],
+      "callers": [
+        "Ask",
+        "Expense app"
+      ],
+      "pins": [
+        {
+          "kpId": "kp_benefits_004",
+          "version": "1.0",
+          "ruleIds": []
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_payroll"
+      ],
+      "examples": {
+        "pass": 14,
+        "total": 14
+      },
+      "cantDecideRate": 1.1,
+      "answers7d": [
+        30,
+        28,
+        35,
+        31,
+        29,
+        10,
+        8
+      ],
+      "reviewBy": "2026-12-09"
+    }
+  ],
+  "kpVersions": [
+    {
+      "id": "kp_7a1cfee662e4",
+      "name": "Working Hours, Attendance, and Leave Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        15,
+        15
+      ],
+      "businessContext": "Covers working hours, attendance expectations, official holidays, and leave management rules for employees: core business hours, flexible timing windows, attendance reporting, and eligibility for privilege, casual, sick, maternity, paternity, adoption, relocation and unpaid leave.",
+      "scopeIn": "Core business hours, flexi reporting, absenteeism notification, public holidays, privilege leave (accrual, encashment, advance notice), casual leave, sick leave (medical certificate), maternity, adoption, paternity, relocation and unpaid leave.",
+      "scopeOut": "Performance reviews, compensation bands, expense reimbursements, travel allowances, and termination procedures not related to attendance.",
+      "stakeholders": [
+        "All Employees",
+        "People Managers",
+        "Human Resources Department",
+        "Information Systems Group (ISG) Managers"
+      ],
+      "preconditions": [
+        "Employee must be an active employee of the company.",
+        "For tenure-based leaves, the employee must meet the minimum continuous service requirement."
+      ],
+      "rules": [
+        {
+          "id": "R1",
+          "n": 1,
+          "compile": "confirmed",
+          "page": 14,
+          "when": "an employee works normal daily hours in India",
+          "then": "normal working hours are 9.00 am to 5.30 pm with a half-hour lunch break; flexi reporting is between 8.30 am and 9.30 am, and the employee must be available during core hours of 10.00 am to 4.00 pm.",
+          "params": [
+            {
+              "name": "Core business hours",
+              "value": "10.00 am to 4.00 pm"
+            },
+            {
+              "name": "Normal working hours",
+              "value": "9.00 am to 5.30 pm"
+            },
+            {
+              "name": "Flexi reporting window",
+              "value": "8.30 am to 9.30 am"
+            }
+          ],
+          "exceptions": "Employees must accommodate global collaboration outside core hours when required.",
+          "appliesWhen": "Standard working days and daily operational schedules.",
+          "cel": "request.time >= time('10:00') && request.time <= time('16:00')"
+        },
+        {
+          "id": "R2",
+          "n": 2,
+          "compile": "auto",
+          "page": 14,
+          "when": "an employee is unable to report to work or a meeting due to illness or emergency",
+          "then": "the employee informs their manager before the start of the working day.",
+          "params": [
+            {
+              "name": "Notification deadline",
+              "value": "Before start of working day"
+            }
+          ],
+          "appliesWhen": "Unplanned absence."
+        },
+        {
+          "id": "R4",
+          "n": 4,
+          "compile": "confirmed",
+          "page": 15,
+          "when": "a calendar year begins",
+          "then": "employees receive 12 public holidays, including 3 compulsory holidays (Jan 26, Aug 15, Oct 2).",
+          "params": [
+            {
+              "name": "Annual public holidays",
+              "value": "12 days"
+            }
+          ],
+          "appliesWhen": "Start of each calendar year."
+        },
+        {
+          "id": "R5",
+          "n": 5,
+          "compile": "confirmed",
+          "page": 16,
+          "when": "a regular full-time employee has served 240 days or more during a continuous 12-month period",
+          "then": "the employee is entitled to 15 days of privilege leave per 12-month period.",
+          "params": [
+            {
+              "name": "Service requirement",
+              "value": "240 days"
+            },
+            {
+              "name": "Entitlement",
+              "value": "15 days per 12 months"
+            }
+          ],
+          "appliesWhen": "Privilege leave eligibility.",
+          "cel": "employee.service_days >= 240 && employee.employment_type == 'Full-time'"
+        },
+        {
+          "id": "R6",
+          "n": 6,
+          "compile": "check",
+          "page": 16,
+          "when": "an employee holds unused privilege leave balance",
+          "then": "balance accrues up to 60 days; up to 8 days per year may be encashed.",
+          "params": [
+            {
+              "name": "Maximum accrual",
+              "value": "60 days"
+            },
+            {
+              "name": "Encashment cap",
+              "value": "8 days per year"
+            }
+          ],
+          "appliesWhen": "Year-end balance processing.",
+          "cel": "min(leave.pl_balance, 60)"
+        },
+        {
+          "id": "R7",
+          "n": 7,
+          "compile": "confirmed",
+          "page": 17,
+          "when": "an employee intends to take privilege leave",
+          "then": "the employee applies at least 7 full working days in advance and gets manager approval.",
+          "params": [
+            {
+              "name": "Advance notice",
+              "value": "7 working days"
+            }
+          ],
+          "appliesWhen": "Planned privilege leave.",
+          "cel": "request.notice_working_days >= 7"
+        },
+        {
+          "id": "R9",
+          "n": 9,
+          "compile": "auto",
+          "page": 18,
+          "when": "an employee takes sick leave for more than 3 days",
+          "then": "a medical certificate is required.",
+          "params": [
+            {
+              "name": "Certificate threshold",
+              "value": "More than 3 days"
+            }
+          ],
+          "appliesWhen": "Sick leave.",
+          "cel": "request.days > 3 ? leave.certificate_url != '' : true"
+        }
+      ],
+      "thresholds": [
+        "Core business hours: 10.00 am to 4.00 pm",
+        "Normal working hours: 9.00 am to 5.30 pm (0.5 hour lunch)",
+        "Annual public holidays: 12 days (3 compulsory)",
+        "Privilege leave service requirement: 240 days in 12 months",
+        "Privilege leave entitlement: 15 days per 12 months",
+        "Privilege leave maximum accrual: 60 days",
+        "Privilege leave encashment cap: 8 days per year",
+        "Privilege leave advance notice: 7 working days",
+        "Casual leave: 6 days per calendar year",
+        "Sick leave: 6 days per calendar year",
+        "Sick leave certificate threshold: more than 3 days",
+        "Maternity leave: 12 weeks (6 more with complications)"
+      ],
+      "businessInfo": [
+        "Employee service tenure and employment type",
+        "Leave category requested",
+        "Requested leave start date and duration",
+        "Advance notice submission date",
+        "Manager approval status",
+        "ISG Manager notification status",
+        "Medical certificate (sick leave over 3 days)",
+        "City relocation confirmation"
+      ],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved for catalog search check. Effective today so the product is live.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        },
+        {
+          "version": "0.9",
+          "note": "Conditions narrowed to the waiting period and the amount in the document.",
+          "by": "Sample",
+          "at": "2026-10-16",
+          "sample": true
+        },
+        {
+          "version": "0.8",
+          "note": "Taken from the source document.",
+          "by": "Sample",
+          "at": "2026-09-19",
+          "sample": true
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_remote_002",
+      "name": "Remote Work Policy",
+      "domain": "HR",
+      "owner": "hr-policy@virtusa.com",
+      "version": "1.4",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-05-01",
+      "rulesTraced": [
+        6,
+        6
+      ],
+      "businessContext": "Defines when employees may work remotely, including from abroad, and the approvals and limits that apply.",
+      "scopeIn": "Remote work in country and abroad, annual limits, approvals, destination rules.",
+      "scopeOut": "Tax residency advice, relocation.",
+      "stakeholders": [
+        "All Employees",
+        "People Managers",
+        "Global Mobility"
+      ],
+      "preconditions": [
+        "Employee has completed probation."
+      ],
+      "rules": [
+        {
+          "id": "R1",
+          "n": 1,
+          "compile": "confirmed",
+          "page": 3,
+          "when": "an employee is on probation",
+          "then": "the employee cannot work from abroad.",
+          "params": [
+            {
+              "name": "Probation",
+              "value": "180 days"
+            }
+          ],
+          "appliesWhen": "Any remote request.",
+          "cel": "employee.service_days >= 180"
+        },
+        {
+          "id": "R2",
+          "n": 2,
+          "compile": "confirmed",
+          "page": 4,
+          "when": "an employee works from abroad",
+          "then": "total days abroad must not exceed 40 working days per calendar year.",
+          "params": [
+            {
+              "name": "Annual cap",
+              "value": "40 working days"
+            }
+          ],
+          "appliesWhen": "Remote work abroad.",
+          "cel": "remote.days_used + request.abroad_days <= 40"
+        },
+        {
+          "id": "R4",
+          "n": 4,
+          "compile": "auto",
+          "page": 5,
+          "when": "an employee requests to work from abroad",
+          "then": "the manager approves in advance and the destination is on the approved list.",
+          "params": [
+            {
+              "name": "Approval",
+              "value": "Manager, in advance"
+            }
+          ],
+          "appliesWhen": "Remote work abroad.",
+          "cel": "request.destination in approved_destinations"
+        }
+      ],
+      "thresholds": [
+        "Probation: 180 days",
+        "Abroad cap: 40 working days per year (was 30 in v1.3)"
+      ],
+      "businessInfo": [
+        "Remote days used this year",
+        "Destination country",
+        "Manager approval status"
+      ],
+      "versions": [
+        {
+          "version": "1.4",
+          "note": "Annual abroad cap raised from 30 to 40 working days.",
+          "by": "HR Policy Team",
+          "at": "2026-11-24"
+        },
+        {
+          "version": "1.3",
+          "note": "Destination list updated.",
+          "by": "HR Policy Team",
+          "at": "2026-06-02"
+        }
+      ],
+      "receivedAt": "2026-11-24T16:05:00+05:30"
+    },
+    {
+      "id": "kp_infosec_003",
+      "name": "Information Security Policy",
+      "domain": "IT",
+      "owner": "it-security@virtusa.com",
+      "version": "3.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-03-15",
+      "rulesTraced": [
+        9,
+        9
+      ],
+      "businessContext": "Security controls for company devices, networks and data, including work outside the office.",
+      "scopeIn": "Device controls, VPN, data handling.",
+      "scopeOut": "Physical office security.",
+      "stakeholders": [
+        "All Employees",
+        "ISG"
+      ],
+      "preconditions": [],
+      "rules": [
+        {
+          "id": "R5",
+          "n": 5,
+          "compile": "confirmed",
+          "page": 9,
+          "when": "an employee works outside a company office",
+          "then": "they use a company laptop enrolled in the VPN.",
+          "params": [
+            {
+              "name": "Device",
+              "value": "Company laptop with VPN"
+            }
+          ],
+          "appliesWhen": "Remote work.",
+          "cel": "device.vpn_enrolled == true"
+        }
+      ],
+      "thresholds": [],
+      "businessInfo": [
+        "Company laptop with VPN enrolled"
+      ],
+      "versions": [
+        {
+          "version": "3.0",
+          "note": "Annual refresh.",
+          "by": "IT Security Office",
+          "at": "2026-03-15"
+        }
+      ],
+      "receivedAt": "2026-03-15T09:00:00+05:30"
+    },
+    {
+      "id": "kp_benefits_004",
+      "name": "Employee Benefits and Welfare Schemes Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        10,
+        10
+      ],
+      "businessContext": "Employee Benefits and Welfare Schemes Policy, received from the KP egress.",
+      "scopeIn": "See source document.",
+      "scopeOut": "See source document.",
+      "stakeholders": [
+        "All Employees"
+      ],
+      "preconditions": [],
+      "rules": [],
+      "thresholds": [],
+      "businessInfo": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved and put into service.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_separation_005",
+      "name": "Employment Separation Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        10,
+        10
+      ],
+      "businessContext": "Employment Separation Policy, received from the KP egress.",
+      "scopeIn": "See source document.",
+      "scopeOut": "See source document.",
+      "stakeholders": [
+        "All Employees"
+      ],
+      "preconditions": [],
+      "rules": [],
+      "thresholds": [],
+      "businessInfo": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved and put into service.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_confidential_006",
+      "name": "Confidentiality and Intellectual Property Rights Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        10,
+        10
+      ],
+      "businessContext": "Confidentiality and Intellectual Property Rights Policy, received from the KP egress.",
+      "scopeIn": "See source document.",
+      "scopeOut": "See source document.",
+      "stakeholders": [
+        "All Employees"
+      ],
+      "preconditions": [],
+      "rules": [],
+      "thresholds": [],
+      "businessInfo": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved and put into service.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_ethics_007",
+      "name": "Business Ethics and Standards of Conduct Policy",
+      "domain": "HR",
+      "owner": "pavankumarvk@virtusa.com",
+      "version": "1.0",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-02-06",
+      "rulesTraced": [
+        10,
+        10
+      ],
+      "businessContext": "Business Ethics and Standards of Conduct Policy, received from the KP egress.",
+      "scopeIn": "See source document.",
+      "scopeOut": "See source document.",
+      "stakeholders": [
+        "All Employees"
+      ],
+      "preconditions": [],
+      "rules": [],
+      "thresholds": [],
+      "businessInfo": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "note": "Approved and put into service.",
+          "by": "Pavankumar V",
+          "at": "2026-11-06"
+        }
+      ],
+      "receivedAt": "2026-11-06T10:22:00+05:30"
+    },
+    {
+      "id": "kp_remote_002",
+      "name": "Remote Work Policy",
+      "domain": "HR",
+      "owner": "hr-policy@virtusa.com",
+      "version": "1.3",
+      "state": "live",
+      "confidence": "high",
+      "reviewBy": "2027-05-01",
+      "rulesTraced": [
+        6,
+        6
+      ],
+      "businessContext": "Defines when employees may work remotely, including from abroad, and the approvals and limits that apply.",
+      "scopeIn": "Remote work in country and abroad, annual limits, approvals, destination rules.",
+      "scopeOut": "Tax residency advice, relocation.",
+      "stakeholders": [
+        "All Employees",
+        "People Managers",
+        "Global Mobility"
+      ],
+      "preconditions": [
+        "Employee has completed probation."
+      ],
+      "rules": [
+        {
+          "id": "R1",
+          "n": 1,
+          "compile": "confirmed",
+          "page": 3,
+          "when": "an employee is on probation",
+          "then": "the employee cannot work from abroad.",
+          "params": [
+            {
+              "name": "Probation",
+              "value": "180 days"
+            }
+          ],
+          "appliesWhen": "Any remote request.",
+          "cel": "employee.service_days >= 180"
+        },
+        {
+          "id": "R2",
+          "n": 2,
+          "compile": "confirmed",
+          "page": 4,
+          "when": "an employee works from abroad",
+          "then": "total days abroad must not exceed 30 working days per calendar year.",
+          "params": [
+            {
+              "name": "Annual cap",
+              "value": "30 working days"
+            }
+          ],
+          "appliesWhen": "Remote work abroad.",
+          "cel": "remote.days_used + request.abroad_days <= 30"
+        },
+        {
+          "id": "R4",
+          "n": 4,
+          "compile": "auto",
+          "page": 5,
+          "when": "an employee requests to work from abroad",
+          "then": "the manager approves in advance and the destination is on the approved list.",
+          "params": [
+            {
+              "name": "Approval",
+              "value": "Manager, in advance"
+            }
+          ],
+          "appliesWhen": "Remote work abroad.",
+          "cel": "request.destination in approved_destinations"
+        }
+      ],
+      "thresholds": [
+        "Probation: 180 days",
+        "Abroad cap: 30 working days per year"
+      ],
+      "businessInfo": [
+        "Remote days used this year",
+        "Destination country",
+        "Manager approval status"
+      ],
+      "versions": [
+        {
+          "version": "1.4",
+          "note": "Annual abroad cap raised from 30 to 40 working days.",
+          "by": "HR Policy Team",
+          "at": "2026-11-24"
+        },
+        {
+          "version": "1.3",
+          "note": "Destination list updated.",
+          "by": "HR Policy Team",
+          "at": "2026-06-02"
+        }
+      ],
+      "receivedAt": "2026-11-24T16:05:00+05:30"
+    }
+  ],
+  "testEmployees": [
+    {
+      "id": "TEST_VPN_FALSE",
+      "name": "Synthetic VPN disabled",
+      "role": "Senior Engineer",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": 18,
+      "remoteDaysUsed": 12,
+      "laptopVpn": false,
+      "manager": "Kiran Rao"
+    },
+    {
+      "id": "TEST_NO_BALANCE",
+      "name": "Synthetic leave balance exhausted",
+      "role": "Senior Engineer",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": 0,
+      "remoteDaysUsed": 12,
+      "laptopVpn": true,
+      "manager": "Kiran Rao"
+    },
+    {
+      "id": "TEST_CONTRACT",
+      "name": "Synthetic contract employee",
+      "role": "Senior Engineer",
+      "employmentType": "Contract",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": 18,
+      "remoteDaysUsed": 12,
+      "laptopVpn": true,
+      "manager": "Kiran Rao"
+    },
+    {
+      "id": "TEST_MISSING_BALANCE",
+      "name": "Synthetic unavailable balance",
+      "role": "Senior Engineer",
+      "employmentType": "Full-time",
+      "dateOfJoining": "2025-09-28",
+      "serviceDays": 423,
+      "plBalance": null,
+      "remoteDaysUsed": 12,
+      "laptopVpn": true,
+      "manager": "Kiran Rao"
+    }
+  ],
+  "examples": {
+    "ctx_wfa": [
+      {
+        "id": "priya-success",
+        "label": "Priya with conditions",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "yes_with_conditions",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-boundary",
+        "label": "Priya exactly at abroad cap",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 18,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "yes_with_conditions",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "rahul-cap",
+        "label": "Rahul over annual cap",
+        "input": {
+          "employeeId": "E1107",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "arjun-probation",
+        "label": "Arjun on probation",
+        "input": {
+          "employeeId": "E1219",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-over-balance",
+        "label": "Requested leave exceeds balance",
+        "input": {
+          "employeeId": "E1042",
+          "days": 19,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-short-notice",
+        "label": "Insufficient advance notice",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-04",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "false-vpn",
+        "label": "VPN is explicitly disabled",
+        "input": {
+          "employeeId": "TEST_VPN_FALSE",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "no-balance",
+        "label": "No remaining privilege leave",
+        "input": {
+          "employeeId": "TEST_NO_BALANCE",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "contract",
+        "label": "Contract employment is ineligible",
+        "input": {
+          "employeeId": "TEST_CONTRACT",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "missing-device",
+        "label": "Meera laptop record missing",
+        "input": {
+          "employeeId": "E1301",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "cant_decide",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "missing-balance",
+        "label": "Leave balance unavailable",
+        "input": {
+          "employeeId": "TEST_MISSING_BALANCE",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "abroadDays": 10,
+          "destination": "Dubai",
+          "today": "2026-12-02"
+        },
+        "expected": "cant_decide",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      }
+    ],
+    "ctx_pl_elig": [
+      {
+        "id": "priya-success",
+        "label": "Priya with conditions",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "yes_with_conditions",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-over-balance",
+        "label": "Requested leave exceeds balance",
+        "input": {
+          "employeeId": "E1042",
+          "days": 19,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-short-notice",
+        "label": "Insufficient advance notice",
+        "input": {
+          "employeeId": "E1042",
+          "days": 5,
+          "startDate": "2026-12-04",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "contract",
+        "label": "Contract employment is ineligible",
+        "input": {
+          "employeeId": "TEST_CONTRACT",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "no",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "missing-balance",
+        "label": "Leave balance unavailable",
+        "input": {
+          "employeeId": "TEST_MISSING_BALANCE",
+          "days": 5,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "cant_decide",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "priya-balance-boundary",
+        "label": "Exactly the available balance",
+        "input": {
+          "employeeId": "E1042",
+          "days": 18,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "yes_with_conditions",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      },
+      {
+        "id": "missing-balance-again",
+        "label": "Unavailable balance with a different duration",
+        "input": {
+          "employeeId": "TEST_MISSING_BALANCE",
+          "days": 2,
+          "startDate": "2026-12-14",
+          "today": "2026-12-02"
+        },
+        "expected": "cant_decide",
+        "origin": "manual",
+        "covers": "Authored synthetic rule and outcome coverage"
+      }
+    ]
+  }
+}

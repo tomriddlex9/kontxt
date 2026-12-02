@@ -1,0 +1,16 @@
+{
+  "name": "@context-studio/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./models": "./gen/ts/models.ts",
+    "./schemas": "./gen/ts/schemas.ts"
+  },
+  "peerDependencies": {
+    "zod": "^4.0.0"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.10.1"
+  }
+}

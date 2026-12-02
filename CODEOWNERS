@@ -1,0 +1,13 @@
+# The current repository owner covers each area until real team owners are assigned.
+* @tomriddlex9
+/apps/web/ @tomriddlex9
+/services/studio/ @tomriddlex9
+/services/orchestrator/ @tomriddlex9
+/packages/contracts/ @tomriddlex9
+/packages/theme/ @tomriddlex9
+/db/ @tomriddlex9
+/infra/ @tomriddlex9
+/tools/ @tomriddlex9
+/docs/ @tomriddlex9
+/.github/ @tomriddlex9
+/.devcontainer/ @tomriddlex9

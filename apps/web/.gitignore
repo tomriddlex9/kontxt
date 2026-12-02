@@ -1,0 +1,10 @@
+node_modules
+.next*
+next-env.d.ts
+*.tsbuildinfo
+.env
+
+.next-fixtures
+storybook-static
+playwright-report
+test-results

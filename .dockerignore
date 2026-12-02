@@ -1,0 +1,15 @@
+.git
+.local
+.env
+.env.local
+**/node_modules
+**/.next*
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/*.tsbuildinfo
+**/playwright-report
+**/test-results
+**/storybook-static
+.DS_Store

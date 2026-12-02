@@ -1,0 +1,207 @@
+name: context-studio
+x-studio: &studio
+  image: context-studio-studio:latest
+  build:
+    context: ..
+    dockerfile: services/studio/Dockerfile
+  environment: &studio-env
+    APP_ENV: development
+    HUMAN_RATE_LIMIT_PER_SECOND: ${HUMAN_RATE_LIMIT_PER_SECOND:-100}
+    HUMAN_RATE_BURST: ${HUMAN_RATE_BURST:-200}
+    DATABASE_URL: postgresql+psycopg://studio_app:studio-app-local-only@postgres:5432/context_studio
+    REDIS_URL: redis://valkey:6379/0
+    ORCHESTRATOR_URL: http://orchestrator:8080
+    TEMPORAL_ADDRESS: temporal:7233
+    WORKFLOWS_ENABLED: "true"
+    RUN_RETENTION_DAYS: ${RUN_RETENTION_DAYS:-90}
+    EGRESS_SNAPSHOT_URL: ${EGRESS_SNAPSHOT_URL:-}
+    EGRESS_SNAPSHOT_TOKEN: ${EGRESS_SNAPSHOT_TOKEN:-}
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Run make keys first}
+    SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Run make keys first}
+    ACCESS_PRIVATE_KEY_PATH: /keys/access-private.pem
+    EGRESS_PUBLIC_KEY_PATH: /keys/egress-public.pem
+    MANIFEST_PRIVATE_KEY_PATH: /keys/manifest-private.pem
+    MANIFEST_PUBLIC_KEY_FILE: /keys/manifest-public.pem
+    SEED_PATH: /workspace/db/seed/demo.json
+  volumes:
+    - keys:/keys:ro
+  depends_on:
+    keys-init: { condition: service_completed_successfully }
+    postgres: { condition: service_healthy }
+    valkey: { condition: service_healthy }
+services:
+  keys-init:
+    image: valkey/valkey:8-alpine
+    user: "0:0"
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "cp /source/*.pem /keys/ && chown -R 10001:10001 /keys && chmod 0700 /keys && chmod 0400 /keys/*.pem",
+      ]
+    volumes:
+      - ../.local/keys:/source:ro
+      - keys:/keys
+    restart: "no"
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: studio-local-only
+      POSTGRES_DB: context_studio
+    ports: ["127.0.0.1:${POSTGRES_PORT:-25432}:5432"]
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio -d context_studio"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.24.1-p0
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: studio
+      DB_PASSWORD: studio-local-only
+      DB_NAME: context_studio
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+    ports: ["127.0.0.1:${PGBOUNCER_PORT:-26432}:5432"]
+    depends_on:
+      postgres: { condition: service_healthy }
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes: ["cache:/data"]
+    ports: ["127.0.0.1:${REDIS_PORT:-26379}:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  temporal-init:
+    image: valkey/valkey:8-alpine
+    user: "0:0"
+    entrypoint: ["sh", "-c", "chown 1000:1000 /data"]
+    volumes: ["temporal:/data"]
+    restart: "no"
+  temporal:
+    depends_on:
+      temporal-init: { condition: service_completed_successfully }
+    image: temporalio/temporal:1.4.1
+    command:
+      [
+        "server",
+        "start-dev",
+        "--ip",
+        "0.0.0.0",
+        "--db-filename",
+        "/data/temporal.db",
+      ]
+    ports:
+      [
+        "127.0.0.1:${TEMPORAL_PORT:-17233}:7233",
+        "127.0.0.1:${TEMPORAL_UI_PORT:-18233}:8233",
+      ]
+    volumes: ["temporal:/data"]
+  migrate:
+    <<: *studio
+    environment:
+      <<: *studio-env
+      DATABASE_URL: postgresql+psycopg://studio:studio-local-only@postgres:5432/context_studio
+    command: ["sh", "-c", "python -m app.db migrate && python -m app.seed"]
+    restart: "no"
+  studio:
+    <<: *studio
+    ports: ["127.0.0.1:${STUDIO_PORT:-18000}:8000"]
+    depends_on:
+      keys-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  worker:
+    <<: *studio
+    environment:
+      <<: *studio-env
+      SERVICE_NAME: studio-worker
+    command: ["python", "-m", "app.workers.temporal"]
+    depends_on:
+      keys-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+      temporal: { condition: service_started }
+    restart: unless-stopped
+  spool-init:
+    image: valkey/valkey:8-alpine
+    user: "0:0"
+    entrypoint: ["sh", "-c", "chown -R 65532:65532 /spool && chmod 0700 /spool"]
+    volumes: ["run-spool:/spool"]
+    restart: "no"
+  orchestrator:
+    build:
+      context: ..
+      dockerfile: services/orchestrator/Dockerfile
+    environment:
+      ADDR: :8080
+      APP_ENV: development
+      LOCAL_FIXTURES: "true"
+      DATA_DIR: /data
+      TEST_DATA_DIR: /test-data
+      RUN_SPOOL_DIR: /spool
+      RUN_SPOOL_KEY: ${RUN_SPOOL_KEY:?Run make keys first}
+      MANIFEST_DIR: /manifests
+      MANIFEST_PUBLIC_KEY_FILE: /keys/manifest-public.pem
+      ACCESS_PUBLIC_KEY_FILE: /keys/access-public.pem
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      STUDIO_API_URL: http://studio:8000
+      HUMAN_RATE_LIMIT_PER_SECOND: ${HUMAN_RATE_LIMIT_PER_SECOND:-100}
+      HUMAN_RATE_BURST: ${HUMAN_RATE_BURST:-200}
+    volumes:
+      - ../.local/keys/access-public.pem:/keys/access-public.pem:ro
+      - ../.local/keys/manifest-public.pem:/keys/manifest-public.pem:ro
+      - ../.local/manifests:/manifests:ro
+      - ../.local/data:/data:ro
+      - ../.local/test-data:/test-data:ro
+      - run-spool:/spool
+    ports: ["127.0.0.1:${ORCHESTRATOR_PORT:-18080}:8080"]
+    depends_on:
+      spool-init: { condition: service_completed_successfully }
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      APP_ENV: development
+      STUDIO_API_URL: http://studio:8000
+      ORCHESTRATOR_URL: http://orchestrator:8080
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      NEXT_PUBLIC_MOCKS: "off"
+      APP_ORIGIN: ${APP_ORIGIN:-}
+    ports: ["127.0.0.1:${WEB_PORT:-3000}:3000"]
+    depends_on:
+      studio: { condition: service_healthy }
+      orchestrator: { condition: service_started }
+  otel:
+    profiles: [observability]
+    image: otel/opentelemetry-collector-contrib:0.139.0
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes: ["./otel/collector.yaml:/etc/otel/config.yaml:ro"]
+    ports: ["127.0.0.1:4318:4318", "127.0.0.1:4317:4317"]
+volumes:
+  run-spool: {}
+  keys: {}
+  pg: {}
+  cache: {}
+  temporal: {}

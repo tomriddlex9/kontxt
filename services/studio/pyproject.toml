@@ -1,0 +1,62 @@
+[project]
+name = "context-studio-api"
+version = "0.1.0"
+description = "Studio API: Assembly, agents and KP egress ingestion for Context Studio"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.30,<1",
+  "pydantic>=2.8,<3",
+  "sqlalchemy>=2.0,<3",
+  "psycopg[binary]>=3.2,<4",
+  "argon2-cffi>=23.1,<26",
+  "PyJWT[crypto]>=2.9,<3",
+  "httpx>=0.27,<1",
+  "jsonschema>=4.23,<5",
+  "packaging>=24,<27",
+  "temporalio>=1.7,<2",
+  "opentelemetry-instrumentation-fastapi>=0.48b0",
+  "opentelemetry-exporter-otlp-proto-http>=1.29,<2",
+  "structlog>=26.1.0",
+]
+
+[project.optional-dependencies]
+# Production extras: agent graphs, durable workflows, Postgres, model gateway.
+prod = [
+  "langgraph>=0.2",
+  "temporalio>=1.7",
+  "psycopg[binary,pool]>=3.2",
+  "pgvector>=0.3",
+  "litellm>=1.50",
+  "opentelemetry-instrumentation-fastapi>=0.48b0",
+]
+dev = [
+    "mypy==2.4.1",
+    "pytest>=8,<10",
+    "ruff>=0.9,<1",
+    "types-jsonschema>=4.26.0.20261006",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["app"]
+show_error_codes = true
+cache_dir = "../../.local/cache/mypy"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

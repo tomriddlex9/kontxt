@@ -1,0 +1,536 @@
+{
+  "usage": "Display-only lifecycle fixtures. Not seeded, executable, approved or signed runtime authority.",
+  "contexts": [
+    {
+      "id": "fixture_lifecycle_suggested",
+      "name": "Lifecycle display: suggested",
+      "question": "Can this employee take leave and then work from abroad?",
+      "domain": "HR",
+      "owner": "HR Mobility",
+      "state": "suggested",
+      "version": "1.3.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave days",
+        "Destination",
+        "Days abroad"
+      ],
+      "askers": [
+        "HR agents",
+        "People managers"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "kpId": "kp_remote_002",
+          "version": "1.3",
+          "ruleIds": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "kpId": "kp_infosec_003",
+          "version": "3.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave",
+        "dp_remote",
+        "dp_device"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 0
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-05-01",
+      "suggestedFrom": "handoff",
+      "suggestedReason": "Display-only signed-handoff lifecycle example; no approval or execution authority."
+    },
+    {
+      "id": "fixture_lifecycle_draft",
+      "name": "Lifecycle display: draft",
+      "question": "Can this employee take leave and then work from abroad?",
+      "domain": "HR",
+      "owner": "HR Mobility",
+      "state": "draft",
+      "version": "1.3.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave days",
+        "Destination",
+        "Days abroad"
+      ],
+      "askers": [
+        "HR agents",
+        "People managers"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "kpId": "kp_remote_002",
+          "version": "1.3",
+          "ruleIds": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "kpId": "kp_infosec_003",
+          "version": "3.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave",
+        "dp_remote",
+        "dp_device"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 0
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-05-01"
+    },
+    {
+      "id": "fixture_lifecycle_in_review",
+      "name": "Lifecycle display: in review",
+      "question": "Can this employee take leave and then work from abroad?",
+      "domain": "HR",
+      "owner": "HR Mobility",
+      "state": "in_review",
+      "version": "1.3.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave days",
+        "Destination",
+        "Days abroad"
+      ],
+      "askers": [
+        "HR agents",
+        "People managers"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "kpId": "kp_remote_002",
+          "version": "1.3",
+          "ruleIds": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "kpId": "kp_infosec_003",
+          "version": "3.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave",
+        "dp_remote",
+        "dp_device"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 0
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-05-01"
+    },
+    {
+      "id": "fixture_lifecycle_live",
+      "name": "Lifecycle display: live",
+      "question": "Can this employee take leave and then work from abroad?",
+      "domain": "HR",
+      "owner": "HR Mobility",
+      "state": "live",
+      "version": "1.3.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave days",
+        "Destination",
+        "Days abroad"
+      ],
+      "askers": [
+        "HR agents",
+        "People managers"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "kpId": "kp_remote_002",
+          "version": "1.3",
+          "ruleIds": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "kpId": "kp_infosec_003",
+          "version": "3.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave",
+        "dp_remote",
+        "dp_device"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 0
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-05-01",
+      "liveVersion": "1.3.0"
+    },
+    {
+      "id": "fixture_lifecycle_needs_attention",
+      "name": "Lifecycle display: needs attention",
+      "question": "Can this employee take leave and then work from abroad?",
+      "domain": "HR",
+      "owner": "HR Mobility",
+      "state": "needs_attention",
+      "version": "1.3.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave days",
+        "Destination",
+        "Days abroad"
+      ],
+      "askers": [
+        "HR agents",
+        "People managers"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "kpId": "kp_remote_002",
+          "version": "1.3",
+          "ruleIds": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "kpId": "kp_infosec_003",
+          "version": "3.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave",
+        "dp_remote",
+        "dp_device"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 0
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-05-01",
+      "liveVersion": "1.3.0",
+      "needsAttention": "Review a new policy version before creating a working copy."
+    },
+    {
+      "id": "fixture_lifecycle_expiring",
+      "name": "Lifecycle display: expiring",
+      "question": "Can this employee take leave and then work from abroad?",
+      "domain": "HR",
+      "owner": "HR Mobility",
+      "state": "expiring",
+      "version": "1.3.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave days",
+        "Destination",
+        "Days abroad"
+      ],
+      "askers": [
+        "HR agents",
+        "People managers"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "kpId": "kp_remote_002",
+          "version": "1.3",
+          "ruleIds": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "kpId": "kp_infosec_003",
+          "version": "3.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave",
+        "dp_remote",
+        "dp_device"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 0
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2026-12-03",
+      "liveVersion": "1.3.0"
+    },
+    {
+      "id": "fixture_lifecycle_retired",
+      "name": "Lifecycle display: retired",
+      "question": "Can this employee take leave and then work from abroad?",
+      "domain": "HR",
+      "owner": "HR Mobility",
+      "state": "retired",
+      "version": "1.3.0",
+      "outcomeType": "eligibility",
+      "outcomes": [
+        "Yes",
+        "Yes, with conditions",
+        "No",
+        "Can't decide"
+      ],
+      "inputs": [
+        "Employee",
+        "Leave days",
+        "Destination",
+        "Days abroad"
+      ],
+      "askers": [
+        "HR agents",
+        "People managers"
+      ],
+      "callers": [],
+      "pins": [
+        {
+          "kpId": "kp_7a1cfee662e4",
+          "version": "1.0",
+          "ruleIds": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        {
+          "kpId": "kp_remote_002",
+          "version": "1.3",
+          "ruleIds": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "kpId": "kp_infosec_003",
+          "version": "3.0",
+          "ruleIds": [
+            "R5"
+          ]
+        }
+      ],
+      "dataProducts": [
+        "dp_hris",
+        "dp_leave",
+        "dp_remote",
+        "dp_device"
+      ],
+      "examples": {
+        "pass": 0,
+        "total": 0
+      },
+      "cantDecideRate": 0,
+      "answers7d": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "reviewBy": "2027-05-01"
+    }
+  ]
+}
