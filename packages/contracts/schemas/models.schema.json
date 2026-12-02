@@ -3863,6 +3863,1519 @@
         "fields"
       ],
       "additionalProperties": false
+    },
+    "SourceIdentifierV2": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "DocumentVersionV2": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+\\-]*$"
+    },
+    "SourceTimestampV2": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "SourceFingerprintV2": {
+      "type": "string",
+      "minLength": 71,
+      "maxLength": 71,
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "SourceKindV2": {
+      "type": "string",
+      "enum": [
+        "upload",
+        "postgres",
+        "mysql",
+        "sqlserver",
+        "databricks",
+        "snowflake",
+        "bigquery",
+        "s3",
+        "azure_blob",
+        "adls_gen2",
+        "gcs",
+        "rest",
+        "odata"
+      ]
+    },
+    "SourceFileFormatV2": {
+      "type": "string",
+      "enum": [
+        "csv",
+        "xlsx",
+        "json",
+        "jsonl",
+        "parquet"
+      ]
+    },
+    "SourceScopeV2": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "businessUnitId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        }
+      },
+      "required": [
+        "organizationId",
+        "businessUnitId",
+        "domain"
+      ],
+      "additionalProperties": false
+    },
+    "SourceCapabilitiesV2": {
+      "type": "object",
+      "properties": {
+        "discovery": {
+          "type": "boolean"
+        },
+        "profiling": {
+          "type": "boolean"
+        },
+        "liveRead": {
+          "type": "boolean"
+        },
+        "materialization": {
+          "type": "boolean"
+        },
+        "incrementalRefresh": {
+          "type": "boolean"
+        },
+        "changeDataCapture": {
+          "type": "boolean"
+        },
+        "timeTravel": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "discovery",
+        "profiling",
+        "liveRead",
+        "materialization",
+        "incrementalRefresh",
+        "changeDataCapture",
+        "timeTravel"
+      ],
+      "additionalProperties": false
+    },
+    "SourceStatusV2": {
+      "type": "string",
+      "enum": [
+        "unconfigured",
+        "unverified",
+        "ready",
+        "disabled",
+        "error"
+      ]
+    },
+    "SourceVerificationCheckV2": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "not_run"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "passed"
+            },
+            "checkedAt": {
+              "$ref": "#/$defs/SourceTimestampV2"
+            },
+            "evidenceId": {
+              "$ref": "#/$defs/SourceIdentifierV2"
+            }
+          },
+          "required": [
+            "status",
+            "checkedAt",
+            "evidenceId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "failed"
+            },
+            "checkedAt": {
+              "$ref": "#/$defs/SourceTimestampV2"
+            },
+            "evidenceId": {
+              "$ref": "#/$defs/SourceIdentifierV2"
+            },
+            "errorCode": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            }
+          },
+          "required": [
+            "status",
+            "checkedAt",
+            "evidenceId",
+            "errorCode"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SourceVerificationV2": {
+      "type": "object",
+      "properties": {
+        "local": {
+          "$ref": "#/$defs/SourceVerificationCheckV2"
+        },
+        "live": {
+          "$ref": "#/$defs/SourceVerificationCheckV2"
+        }
+      },
+      "required": [
+        "local",
+        "live"
+      ],
+      "additionalProperties": false
+    },
+    "SourceConfigurationV2": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^https?://[^\\s/?#@]+(?:/[^\\s?#@]*)?$"
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^[A-Za-z0-9\\[\\]][A-Za-z0-9.\\[\\]:-]*$"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "catalog": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "warehouseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "bucket": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "container": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "prefix": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "SourceConnectionCreateV2": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "2"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "$ref": "#/$defs/SourceKindV2"
+        },
+        "scope": {
+          "$ref": "#/$defs/SourceScopeV2"
+        },
+        "ownerId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "configuration": {
+          "$ref": "#/$defs/SourceConfigurationV2"
+        },
+        "secretReference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^secret_[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "name",
+        "kind",
+        "scope",
+        "ownerId",
+        "configuration"
+      ],
+      "additionalProperties": false
+    },
+    "SourceConnectionV2": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "2"
+        },
+        "id": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "$ref": "#/$defs/SourceKindV2"
+        },
+        "scope": {
+          "$ref": "#/$defs/SourceScopeV2"
+        },
+        "ownerId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "configuration": {
+          "$ref": "#/$defs/SourceConfigurationV2"
+        },
+        "status": {
+          "$ref": "#/$defs/SourceStatusV2"
+        },
+        "credentialReferenceConfigured": {
+          "type": "boolean"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/SourceCapabilitiesV2"
+        },
+        "verification": {
+          "$ref": "#/$defs/SourceVerificationV2"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/SourceTimestampV2"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/SourceTimestampV2"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "name",
+        "kind",
+        "scope",
+        "ownerId",
+        "configuration",
+        "status",
+        "credentialReferenceConfigured",
+        "capabilities",
+        "verification",
+        "createdAt",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "SourceOwnerOptionV2": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "SourceScopeOptionV2": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/SourceScopeV2"
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "businessUnitName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "canCreate": {
+          "type": "boolean"
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceOwnerOptionV2"
+          },
+          "minItems": 0,
+          "maxItems": 1000
+        }
+      },
+      "required": [
+        "scope",
+        "organizationName",
+        "businessUnitName",
+        "canCreate",
+        "owners"
+      ],
+      "additionalProperties": false
+    },
+    "SourceScopeOptionsV2": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "2"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceScopeOptionV2"
+          },
+          "minItems": 0,
+          "maxItems": 1000
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "SourceListV2": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "2"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceConnectionV2"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "nextCursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "SourceLogicalTypeV2": {
+      "type": "string",
+      "enum": [
+        "string",
+        "boolean",
+        "integer",
+        "decimal",
+        "date",
+        "datetime",
+        "duration",
+        "json"
+      ]
+    },
+    "SourceClassificationV2": {
+      "type": "string",
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ]
+    },
+    "SourceAttributeV2": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "nativeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "logicalType": {
+          "$ref": "#/$defs/SourceLogicalTypeV2"
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "classification": {
+          "$ref": "#/$defs/SourceClassificationV2"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "nativeType",
+        "logicalType",
+        "nullable",
+        "classification"
+      ],
+      "additionalProperties": false
+    },
+    "SourceAssetV2": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "2"
+        },
+        "id": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "sourceId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "scope": {
+          "$ref": "#/$defs/SourceScopeV2"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "file",
+            "sheet",
+            "table",
+            "view",
+            "object",
+            "api_entity"
+          ]
+        },
+        "nativeIdentifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "revision": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        },
+        "schemaFingerprint": {
+          "$ref": "#/$defs/SourceFingerprintV2"
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceAttributeV2"
+          },
+          "minItems": 1,
+          "maxItems": 2000
+        },
+        "keyAttributeIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceIdentifierV2"
+          },
+          "minItems": 0,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "recordGrain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "discoveredAt": {
+          "$ref": "#/$defs/SourceTimestampV2"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "sourceId",
+        "scope",
+        "name",
+        "kind",
+        "nativeIdentifier",
+        "revision",
+        "schemaFingerprint",
+        "attributes",
+        "keyAttributeIds",
+        "recordGrain",
+        "discoveredAt"
+      ],
+      "additionalProperties": false
+    },
+    "DataProductAttributeV2": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "logicalType": {
+          "$ref": "#/$defs/SourceLogicalTypeV2"
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "classification": {
+          "$ref": "#/$defs/SourceClassificationV2"
+        },
+        "sourceAssetId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "sourceAttributeId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "logicalType",
+        "nullable",
+        "classification",
+        "sourceAssetId",
+        "sourceAttributeId"
+      ],
+      "additionalProperties": false
+    },
+    "SourceAssetPinV2": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "revision": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        },
+        "schemaFingerprint": {
+          "$ref": "#/$defs/SourceFingerprintV2"
+        }
+      },
+      "required": [
+        "assetId",
+        "revision",
+        "schemaFingerprint"
+      ],
+      "additionalProperties": false
+    },
+    "DataProductRefreshPolicyV2": {
+      "type": "object",
+      "properties": {
+        "maxStalenessSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31536000
+        },
+        "compatibleDataRefresh": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "approved_policy"
+          ]
+        },
+        "intervalSeconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 31536000
+        }
+      },
+      "required": [
+        "maxStalenessSeconds",
+        "compatibleDataRefresh"
+      ],
+      "additionalProperties": false
+    },
+    "DataProductVersionV2": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "2"
+        },
+        "dataProductId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "version": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        },
+        "scope": {
+          "$ref": "#/$defs/SourceScopeV2"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "ownerId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "in_review",
+            "published",
+            "deprecated"
+          ]
+        },
+        "sourceAssets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceAssetPinV2"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DataProductAttributeV2"
+          },
+          "minItems": 1,
+          "maxItems": 2000
+        },
+        "keyAttributeIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceIdentifierV2"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "recordGrain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "servingMode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "materialized"
+          ]
+        },
+        "refreshPolicy": {
+          "$ref": "#/$defs/DataProductRefreshPolicyV2"
+        },
+        "contentFingerprint": {
+          "$ref": "#/$defs/SourceFingerprintV2"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/SourceTimestampV2"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataProductId",
+        "version",
+        "scope",
+        "name",
+        "purpose",
+        "ownerId",
+        "status",
+        "sourceAssets",
+        "attributes",
+        "keyAttributeIds",
+        "recordGrain",
+        "servingMode",
+        "refreshPolicy",
+        "contentFingerprint",
+        "createdAt"
+      ],
+      "additionalProperties": false
+    },
+    "DataProductPinV2": {
+      "type": "object",
+      "properties": {
+        "dataProductId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "version": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        }
+      },
+      "required": [
+        "dataProductId",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "SourceSnapshotV2": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "2"
+            },
+            "id": {
+              "$ref": "#/$defs/SourceIdentifierV2"
+            },
+            "scope": {
+              "$ref": "#/$defs/SourceScopeV2"
+            },
+            "dataProduct": {
+              "$ref": "#/$defs/DataProductPinV2"
+            },
+            "sourceAssets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SourceAssetPinV2"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "validating",
+                "failed",
+                "superseded"
+              ]
+            },
+            "observedAt": {
+              "$ref": "#/$defs/SourceTimestampV2"
+            },
+            "sourceAsOf": {
+              "$ref": "#/$defs/SourceTimestampV2"
+            },
+            "artifactReference": {
+              "$ref": "#/$defs/SourceIdentifierV2"
+            },
+            "contentFingerprint": {
+              "$ref": "#/$defs/SourceFingerprintV2"
+            },
+            "rowCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "validationEvidenceId": {
+              "$ref": "#/$defs/SourceIdentifierV2"
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "scope",
+            "dataProduct",
+            "sourceAssets",
+            "status",
+            "observedAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "string",
+              "const": "2"
+            },
+            "id": {
+              "$ref": "#/$defs/SourceIdentifierV2"
+            },
+            "scope": {
+              "$ref": "#/$defs/SourceScopeV2"
+            },
+            "dataProduct": {
+              "$ref": "#/$defs/DataProductPinV2"
+            },
+            "sourceAssets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SourceAssetPinV2"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            },
+            "status": {
+              "type": "string",
+              "const": "ready"
+            },
+            "observedAt": {
+              "$ref": "#/$defs/SourceTimestampV2"
+            },
+            "sourceAsOf": {
+              "$ref": "#/$defs/SourceTimestampV2"
+            },
+            "artifactReference": {
+              "$ref": "#/$defs/SourceIdentifierV2"
+            },
+            "contentFingerprint": {
+              "$ref": "#/$defs/SourceFingerprintV2"
+            },
+            "rowCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "validationEvidenceId": {
+              "$ref": "#/$defs/SourceIdentifierV2"
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "scope",
+            "dataProduct",
+            "sourceAssets",
+            "status",
+            "observedAt",
+            "artifactReference",
+            "contentFingerprint",
+            "rowCount",
+            "validationEvidenceId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ContextApplicabilityV2": {
+      "type": "object",
+      "properties": {
+        "contextId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "contextVersion": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        },
+        "intentIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceIdentifierV2"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "contextId",
+        "contextVersion",
+        "intentIds"
+      ],
+      "additionalProperties": false
+    },
+    "KnowledgePinV2": {
+      "type": "object",
+      "properties": {
+        "kpId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "version": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        },
+        "ruleIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceIdentifierV2"
+          },
+          "minItems": 0,
+          "maxItems": 1000,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "kpId",
+        "version",
+        "ruleIds"
+      ],
+      "additionalProperties": false
+    },
+    "DataProductAttributeReferenceV2": {
+      "type": "object",
+      "properties": {
+        "dataProductId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "dataProductVersion": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        },
+        "attributeId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        }
+      },
+      "required": [
+        "dataProductId",
+        "dataProductVersion",
+        "attributeId"
+      ],
+      "additionalProperties": false
+    },
+    "DerivedDefinitionPinV2": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "version": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "SemanticBindingTargetV2": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "direct"
+            },
+            "attribute": {
+              "$ref": "#/$defs/DataProductAttributeReferenceV2"
+            }
+          },
+          "required": [
+            "kind",
+            "attribute"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "multi_attribute"
+            },
+            "attributes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DataProductAttributeReferenceV2"
+              },
+              "minItems": 2,
+              "maxItems": 100,
+              "uniqueItems": true
+            },
+            "relationshipIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SourceIdentifierV2"
+              },
+              "minItems": 0,
+              "maxItems": 100,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "kind",
+            "attributes",
+            "relationshipIds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "derived"
+            },
+            "definition": {
+              "$ref": "#/$defs/DerivedDefinitionPinV2"
+            }
+          },
+          "required": [
+            "kind",
+            "definition"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "knowledge_only"
+            },
+            "meaning": {
+              "type": "string",
+              "const": "explanation"
+            }
+          },
+          "required": [
+            "kind",
+            "meaning"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "knowledge_only"
+            },
+            "meaning": {
+              "type": "string",
+              "const": "policy_constant"
+            },
+            "constantName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "knowledgePin": {
+              "$ref": "#/$defs/KnowledgePinV2"
+            }
+          },
+          "required": [
+            "kind",
+            "meaning",
+            "constantName",
+            "knowledgePin"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "request_input"
+            },
+            "inputName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "logicalType": {
+              "$ref": "#/$defs/SourceLogicalTypeV2"
+            }
+          },
+          "required": [
+            "kind",
+            "inputName",
+            "logicalType"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SemanticBindingV2": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "2"
+        },
+        "id": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "version": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        },
+        "scope": {
+          "$ref": "#/$defs/SourceScopeV2"
+        },
+        "applicability": {
+          "$ref": "#/$defs/ContextApplicabilityV2"
+        },
+        "termId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "knowledgePins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KnowledgePinV2"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "target": {
+          "$ref": "#/$defs/SemanticBindingTargetV2"
+        },
+        "logicalType": {
+          "$ref": "#/$defs/SourceLogicalTypeV2"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "entityMeaning": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "temporalMeaning": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "cardinality": {
+          "type": "string",
+          "enum": [
+            "one",
+            "optional",
+            "many"
+          ]
+        },
+        "ownerId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "accepted",
+            "rejected",
+            "published",
+            "retired"
+          ]
+        },
+        "approvalIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceIdentifierV2"
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "createdAt": {
+          "$ref": "#/$defs/SourceTimestampV2"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "version",
+        "scope",
+        "applicability",
+        "termId",
+        "knowledgePins",
+        "target",
+        "logicalType",
+        "entityMeaning",
+        "temporalMeaning",
+        "cardinality",
+        "ownerId",
+        "status",
+        "approvalIds",
+        "createdAt"
+      ],
+      "additionalProperties": false
+    },
+    "DerivedInputV2": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "logicalType": {
+          "$ref": "#/$defs/SourceLogicalTypeV2"
+        },
+        "source": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "attribute"
+                },
+                "attribute": {
+                  "$ref": "#/$defs/DataProductAttributeReferenceV2"
+                }
+              },
+              "required": [
+                "kind",
+                "attribute"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "request_input"
+                },
+                "inputName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                }
+              },
+              "required": [
+                "kind",
+                "inputName"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "policy_constant"
+                },
+                "knowledgePin": {
+                  "$ref": "#/$defs/KnowledgePinV2"
+                },
+                "constantName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "kind",
+                "knowledgePin",
+                "constantName"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "derived"
+                },
+                "definition": {
+                  "$ref": "#/$defs/DerivedDefinitionPinV2"
+                }
+              },
+              "required": [
+                "kind",
+                "definition"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "name",
+        "logicalType",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "DerivedDefinitionV2": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "const": "2"
+        },
+        "id": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "version": {
+          "$ref": "#/$defs/DocumentVersionV2"
+        },
+        "scope": {
+          "$ref": "#/$defs/SourceScopeV2"
+        },
+        "applicability": {
+          "$ref": "#/$defs/ContextApplicabilityV2"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "language": {
+          "type": "string",
+          "const": "cel"
+        },
+        "expression": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DerivedInputV2"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "resultType": {
+          "$ref": "#/$defs/SourceLogicalTypeV2"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "nullBehavior": {
+          "type": "string",
+          "enum": [
+            "propagate",
+            "error",
+            "explicit_default"
+          ]
+        },
+        "ownerId": {
+          "$ref": "#/$defs/SourceIdentifierV2"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "accepted",
+            "rejected",
+            "published",
+            "retired"
+          ]
+        },
+        "contentFingerprint": {
+          "$ref": "#/$defs/SourceFingerprintV2"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/SourceTimestampV2"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "version",
+        "scope",
+        "applicability",
+        "name",
+        "language",
+        "expression",
+        "inputs",
+        "resultType",
+        "nullBehavior",
+        "ownerId",
+        "status",
+        "contentFingerprint",
+        "createdAt"
+      ],
+      "additionalProperties": false
     }
   }
 }

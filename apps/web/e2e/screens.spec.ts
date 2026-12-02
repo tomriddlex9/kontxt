@@ -114,6 +114,7 @@ test.describe("application screens and isolation", () => {
       "/knowledge/kp_remote_002?v=1.3",
       "/data",
       "/data?tab=glossary",
+      "/data?tab=sources",
       "/data/products/dp_hris",
       "/runs",
     ]) {

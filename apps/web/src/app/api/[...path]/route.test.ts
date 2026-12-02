@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { sourceExample, sourceScopeExamples } from "@/test/source-v2";
 const upstream = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/server/upstream-fetch", () => ({ upstreamFetch: upstream }));
 vi.mock("@/lib/server/studio", () => ({
@@ -62,6 +63,103 @@ async function post(
   );
 }
 describe("authenticated BFF boundary", () => {
+  it.each([
+    [
+      "v2/sources?domain=HR&limit=25",
+      { schemaVersion: "2", items: [sourceExample] },
+    ],
+    ["v2/source-scopes", { schemaVersion: "2", items: sourceScopeExamples }],
+    ["v2/sources/source_example", sourceExample],
+  ])(
+    "forwards the allowlisted %s path to v2 with the session",
+    async (path, document) => {
+      upstream.mockResolvedValueOnce(json(document));
+      const response = await GET(
+        new NextRequest(`http://localhost:3000/api/${path}`),
+        { params: Promise.resolve({ path: path.split("?")[0].split("/") }) },
+      );
+      expect(response.status).toBe(200);
+      expect(upstream.mock.calls[0][0]).toBe(`http://studio.test/${path}`);
+      expect(upstream.mock.calls[0][1].headers.get("authorization")).toBe(
+        "Bearer opaque-fixture",
+      );
+    },
+  );
+  it("requires a session before reading a source mutation body", async () => {
+    sessionCookie.mockReturnValue(undefined);
+    const request = streamMutation(
+      "v2/sources",
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("{}"));
+          controller.close();
+        },
+      }),
+    );
+    const read = vi.spyOn(request.body!, "getReader");
+    const response = await POST(request, {
+      params: Promise.resolve({ path: ["v2", "sources"] }),
+    });
+    expect(response.status).toBe(401);
+    expect(read).not.toHaveBeenCalled();
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it.each([
+    "v2/internal/users",
+    "v2/oauth/token",
+    "v2/auth/preview",
+    "v2/sources/source_example:test",
+    "v2/sources/source_example/discover",
+  ])("blocks unapproved v2 aliases including %s", async (path) => {
+    const response = await post(path, {});
+    expect(response.status).toBe(404);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("permits only the approved source methods and keeps mutation origin checks", async () => {
+    expect((await post("v2/source-scopes", {})).status).toBe(405);
+    expect((await post("v2/sources/source_example", {})).status).toBe(405);
+    expect(
+      (await post("v2/sources", {}, "https://untrusted.example")).status,
+    ).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
+    upstream.mockResolvedValueOnce(
+      json({ ...sourceExample, status: "disabled" }),
+    );
+    expect((await post("v2/sources/source_example:disable", {})).status).toBe(
+      200,
+    );
+    expect(upstream.mock.calls[0][0]).toBe(
+      "http://studio.test/v2/sources/source_example:disable",
+    );
+  });
+  it.each([
+    { ...sourceExample, secretReference: "synthetic-private-marker" },
+    {
+      ...sourceExample,
+      configuration: { password: "synthetic-private-marker" },
+    },
+    {
+      schemaVersion: "2",
+      items: [
+        { ...sourceExample, secretReference: "synthetic-private-marker" },
+      ],
+    },
+  ])(
+    "fails closed before a private source field reaches the browser",
+    async (document) => {
+      upstream.mockResolvedValueOnce(json(document));
+      const path =
+        "items" in document
+          ? ["v2", "sources"]
+          : ["v2", "sources", "source_example"];
+      const response = await GET(
+        new NextRequest(`http://localhost:3000/api/${path.join("/")}`),
+        { params: Promise.resolve({ path }) },
+      );
+      expect(response.status).toBe(502);
+      expect(await response.text()).not.toContain("synthetic-private-marker");
+    },
+  );
   it("stores login sessions only in the HttpOnly cookie", async () => {
     upstream.mockResolvedValueOnce(
       json({ session_token: "new-opaque-fixture", user: { id: "usr_test" } }),

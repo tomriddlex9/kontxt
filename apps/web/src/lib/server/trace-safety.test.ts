@@ -1,5 +1,9 @@
 import { it, expect } from "vitest";
 import { safeRoute, safeSpanAttributes } from "./trace-safety";
+it("keeps source API route templates while masking source identifiers and cursors", () =>
+  expect(
+    safeRoute("/api/v2/sources/source_private:disable?cursor=private"),
+  ).toBe("/api/v2/sources/{id}:disable"));
 it("drops query strings and dynamic identifiers from trace routes", () =>
   expect(
     safeRoute(

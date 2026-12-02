@@ -224,6 +224,7 @@ test.describe("UI usability regressions", () => {
       "/inbox",
       "/knowledge",
       "/data",
+      "/data?tab=sources",
       "/runs",
       "/settings",
       "/admin",

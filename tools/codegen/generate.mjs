@@ -165,6 +165,7 @@ const pyReserved = new Set([
   "with",
   "return",
   "type",
+  "schema",
 ]);
 function py(s, name) {
   if (s.$ref) return refName(s);

@@ -29,6 +29,7 @@ import { MappingCanvas } from "@/components/mapping/canvas";
 import { ContractEditor } from "@/components/assembly/contract-editor";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Database } from "lucide-react";
+import { SourcesView } from "./sources-view";
 export function DataView({ tab }: { tab: string }) {
   const { dataProducts, glossary, findField, allFields, kps, user } =
     useWorkspace();
@@ -44,7 +45,7 @@ export function DataView({ tab }: { tab: string }) {
   const owners = useQuery({
     queryKey: ["data-owners"],
     queryFn: () => api<AppUser[]>("/data-owners"),
-    enabled: canEdit,
+    enabled: canEdit && tab !== "sources",
   });
   const write = useMutation({
     mutationFn: ({
@@ -137,7 +138,7 @@ export function DataView({ tab }: { tab: string }) {
         title="Data and glossary"
         description="Catalog metadata and business facts used by Contexts. Access grants are scoped separately and cannot be changed through catalog edits."
         actions={
-          canEdit ? (
+          canEdit && tab !== "sources" ? (
             <div className="flex flex-wrap gap-2">
               <Button onClick={createProduct}>Add data product</Button>
               <Button onClick={createTerm}>Add business term</Button>
@@ -366,10 +367,14 @@ export function DataView({ tab }: { tab: string }) {
         }}
       >
         <TabsList>
+          <TabsTrigger value="sources">Sources</TabsTrigger>
           <TabsTrigger value="products">Data products</TabsTrigger>
           <TabsTrigger value="glossary">Glossary registry</TabsTrigger>
           <TabsTrigger value="canvas">Mapping canvas</TabsTrigger>
         </TabsList>
+        <TabsContent value="sources">
+          <SourcesView />
+        </TabsContent>
         <TabsContent value="products">
           <div className="grid gap-4 md:grid-cols-2">
             {dataProducts.map((dp) => (
