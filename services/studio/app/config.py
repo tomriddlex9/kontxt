@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def project_path(value) -> Path:
+def project_path(value: str | os.PathLike[str]) -> Path:
     path = Path(value)
     return path if path.is_absolute() else ROOT / path
 

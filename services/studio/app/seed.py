@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+from typing import Any
 
 from sqlalchemy import select
 
@@ -18,7 +19,7 @@ from app.contracts import validate
 from app.db import ContextRecord, DocumentRecord, User, VersionRecord, audit, database
 
 
-def seed(settings: Settings):
+def seed(settings: Settings) -> None:
     if settings.environment not in {"development", "test"}:
         raise RuntimeError("Demo seeding is permitted only in development or test environments")
     password = os.environ.get("SEED_ADMIN_PASSWORD", "")
@@ -30,7 +31,7 @@ def seed(settings: Settings):
     engine, factory = database(settings.database_url)
     with factory.begin() as db:
         shared = {"password": password, "mustChangePassword": False}
-        users = [
+        users: list[dict[str, Any]] = [
             {**shared, "id": "usr_admin", "email": os.environ.get("SEED_ADMIN_EMAIL", "admin@context.local"),
              "name": "Context administrator", "roles": ["admin"], "domains": ["HR", "Finance", "IT"]},
             {**shared, "id": "usr_owner", "email": "owner@context.local", "name": "Context owner",

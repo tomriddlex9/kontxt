@@ -24,8 +24,6 @@ import (
 	"contextstudio/orchestrator/internal/observability"
 	"contextstudio/orchestrator/internal/principals"
 	"contextstudio/orchestrator/internal/rules"
-	"golang.org/x/net/http2"
-	"golang.org/x/net/http2/h2c"
 )
 
 func env(k, def string) string {
@@ -34,6 +32,7 @@ func env(k, def string) string {
 	}
 	return def
 }
+
 func run(log *slog.Logger) error {
 	shutdown, err := observability.Configure(context.Background())
 	if err != nil {
@@ -57,7 +56,7 @@ func run(log *slog.Logger) error {
 	}
 	token := os.Getenv("INTERNAL_SERVICE_TOKEN")
 	if len(token) < 24 {
-		return fmt.Errorf("INTERNAL_SERVICE_TOKEN must contain at least 24 characters")
+		return fmt.Errorf("iNTERNAL_SERVICE_TOKEN must contain at least 24 characters")
 	}
 	manifests, err := manifest.LoadDir(env("MANIFEST_DIR", "manifests"), pub)
 	if err != nil {
@@ -76,7 +75,7 @@ func run(log *slog.Logger) error {
 	livePath, _ = filepath.Abs(livePath)
 	testPath, _ = filepath.Abs(testPath)
 	if livePath == testPath {
-		return fmt.Errorf("DATA_DIR and TEST_DATA_DIR must be separate directories")
+		return fmt.Errorf("dATA_DIR and TEST_DATA_DIR must be separate directories")
 	}
 	sources, err := gateway.LoadDir(liveDir)
 	if err != nil {
@@ -117,13 +116,17 @@ func run(log *slog.Logger) error {
 	spoolDir := env("RUN_SPOOL_DIR", "../../.local/run-spool")
 	spoolKey, keyErr := base64.StdEncoding.DecodeString(os.Getenv("RUN_SPOOL_KEY"))
 	if keyErr != nil || len(spoolKey) != 32 {
-		return fmt.Errorf("RUN_SPOOL_KEY must be a base64 encoded 32-byte key")
+		return fmt.Errorf("rUN_SPOOL_KEY must be a base64 encoded 32-byte key")
 	}
 	storedManifests, err := delivery.Open(env("MANIFEST_STORE_DIR", filepath.Join(spoolDir, "manifests")), spoolKey, 64*1024*1024)
 	if err != nil {
 		return err
 	}
-	defer storedManifests.Close()
+	defer func() {
+		if err := storedManifests.Close(); err != nil {
+			log.Error("manifest_store_close_failed")
+		}
+	}()
 	if err = httpapi.RestoreManifests(eng, storedManifests); err != nil {
 		return err
 	}
@@ -131,7 +134,11 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer retirements.Close()
+	defer func() {
+		if err := retirements.Close(); err != nil {
+			log.Error("retirement_store_close_failed")
+		}
+	}()
 	if err = httpapi.RestoreRetirements(eng, retirements); err != nil {
 		return err
 	}
@@ -139,7 +146,11 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer principalStore.Close()
+	defer func() {
+		if err := principalStore.Close(); err != nil {
+			log.Error("principal_store_close_failed")
+		}
+	}()
 	registry, err := principals.Open(principalStore)
 	if err != nil {
 		return err
@@ -151,7 +162,7 @@ func run(log *slog.Logger) error {
 	if url := os.Getenv("STUDIO_API_URL"); url != "" {
 		key, err := base64.StdEncoding.DecodeString(os.Getenv("RUN_SPOOL_KEY"))
 		if err != nil {
-			return fmt.Errorf("RUN_SPOOL_KEY must be base64 encoded")
+			return fmt.Errorf("rUN_SPOOL_KEY must be base64 encoded")
 		}
 		max := int64(64 * 1024 * 1024)
 		if value := os.Getenv("RUN_SPOOL_MAX_BYTES"); value != "" {
@@ -167,7 +178,22 @@ func run(log *slog.Logger) error {
 	} else {
 		log.Warn("run_persistence_unconfigured", "message", "Set STUDIO_API_URL to retain run history")
 	}
-	srv := &http.Server{Addr: env("ADDR", ":8080"), Handler: h2c.NewHandler((&httpapi.Server{E: eng, Log: log, AccessKey: access, InternalToken: token, Recorder: recorder, Retirements: retirements, Manifests: storedManifests, Principals: registry, StudioURL: os.Getenv("STUDIO_API_URL")}).Routes(), &http2.Server{MaxConcurrentStreams: 100}), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	humanRate, err := strconv.Atoi(env("HUMAN_RATE_LIMIT_PER_SECOND", "100"))
+	if err != nil {
+		return fmt.Errorf("hUMAN_RATE_LIMIT_PER_SECOND must be an integer")
+	}
+	humanBurst, err := strconv.Atoi(env("HUMAN_RATE_BURST", "200"))
+	if err != nil {
+		return fmt.Errorf("hUMAN_RATE_BURST must be an integer")
+	}
+	humanLimit, err := httpapi.NewHumanLimiter(humanRate, humanBurst)
+	if err != nil {
+		return err
+	}
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	srv := &http.Server{Addr: env("ADDR", ":8080"), Handler: (&httpapi.Server{HumanLimit: humanLimit, E: eng, Log: log, AccessKey: access, InternalToken: token, Recorder: recorder, Retirements: retirements, Manifests: storedManifests, Principals: registry, StudioURL: os.Getenv("STUDIO_API_URL")}).Routes(), Protocols: protocols, HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 100}, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	errs := make(chan error, 1)
 	go func() {
 		log.Info("runtime_listening", "addr", srv.Addr, "connector_mode", "local_fixtures")
@@ -191,6 +217,7 @@ func run(log *slog.Logger) error {
 	}
 	return nil
 }
+
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "orchestrator", "environment", env("APP_ENV", "local"))
 	if err := run(log); err != nil {

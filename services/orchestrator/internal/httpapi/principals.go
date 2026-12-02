@@ -2,8 +2,6 @@ package httpapi
 
 import (
 	"context"
-	contracts "contextstudio/contracts"
-	"contextstudio/orchestrator/internal/principals"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -12,6 +10,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	contracts "contextstudio/contracts"
+	"contextstudio/orchestrator/internal/principals"
 )
 
 func (s *Server) registerPrincipal(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +60,7 @@ func StartPrincipalSync(ctx context.Context, registry *principals.Registry, url,
 		if err != nil {
 			return nil, err
 		}
-		defer response.Body.Close()
+		defer closeUpstreamBody(response.Body, log)
 		if response.StatusCode != 200 {
 			return nil, errors.New("principal snapshot unavailable")
 		}

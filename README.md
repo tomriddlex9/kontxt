@@ -44,7 +44,10 @@ Read [the product architecture plan](docs/Helio%20Context%20Layer%20%E2%80%94%20
 Update `packages/contracts/schemas/models.schema.json` before changing a shared model. Run `pnpm codegen` to regenerate TypeScript, Zod, Python, Go, and frontend fixtures. Generated output is committed and checked for drift. API protocol definitions live under `packages/contracts/proto/contextstudio/v1`; protobuf generation uses the pinned Buf plugins through `pnpm codegen:rpc` (`make bootstrap-rpc` installs Buf).
 
 ```sh
-make check       # schema/codegen, web lint/types/tests, Python lint/tests, Go race tests, secret guard
+make check       # codegen, web/Python lint/types/tests, Go lint/race, secret guard
+make typecheck-studio # strict mypy across every Python application module
+make lint-go     # pinned gofumpt check and golangci-lint
+make format-go   # apply the pinned Go formatter
 pnpm build       # production Next.js build
 pnpm e2e         # Playwright against running local services
 pnpm storybook   # component workshop
@@ -53,6 +56,10 @@ pnpm storybook   # component workshop
 Browser tests use an installed macOS Chrome when available, or Playwright's bundled Chromium. On a fresh machine, install it with `pnpm --filter @context-studio/web exec playwright install chromium`. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to choose another isolated test executable.
 
 The actual Go CEL test suite is the correctness gate. The old `nocel` subset must not certify application outcomes.
+
+Python uses [mypy strict mode](https://mypy.readthedocs.io/en/stable/command_line.html#cmdoption-mypy-strict) for the complete application, with no excluded modules. Temporal payload tests exercise the SDK's real converter and workflow sandbox. The runtime's [tooling documentation](services/orchestrator/README.md) records the pinned Go formatter/linter and checksum-verified installation. `make bootstrap` installs these developer tools outside the production Go module.
+
+`db/seed/lifecycle.json` supplies seven explicitly display-only lifecycle snapshots for component review. They are schema-checked and generated into frontend fixtures; they are never seeded as executable or approved business Contexts. Public recorded Manifest fixtures use an independent, disposable fixture signing key and retain exact source/seed/schema provenance. Check them with `uv run --project services/studio python tools/codegen/record-manifest-fixtures.py --check`; `--write` records a fresh public fixture key and signatures without reading runtime keys or `.env`. Fixture signatures convey no runtime authority.
 
 After building images, run `node tools/dev/image-scan.mjs`. Its gate blocks fixable, untriaged HIGH/CRITICAL findings; [the image-scan runbook](tools/dev/IMAGE_SCAN.md) records retained vendor-unfixed Studio advisories and the exact reviewed source finding. These remain production release limitations.
 

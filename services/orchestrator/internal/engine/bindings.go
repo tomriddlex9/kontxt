@@ -1,12 +1,13 @@
 package engine
 
 import (
-	"contextstudio/orchestrator/internal/gateway"
-	"contextstudio/orchestrator/internal/manifest"
-	"contextstudio/orchestrator/internal/rules"
 	"reflect"
 	"strings"
 	"time"
+
+	"contextstudio/orchestrator/internal/gateway"
+	"contextstudio/orchestrator/internal/manifest"
+	"contextstudio/orchestrator/internal/rules"
 )
 
 func requiredFields(m manifest.Manifest) map[string][]string {
@@ -36,9 +37,11 @@ func requiredFields(m manifest.Manifest) map[string][]string {
 	}
 	return fields
 }
+
 func bind(m manifest.Manifest, results []gateway.Result, req Request, today string, now time.Time) (rules.Vars, []Missing, []Fact) {
 	return bindBindings(m.Bindings, results, req, today, now)
 }
+
 func bindBindings(bindings []manifest.Binding, results []gateway.Result, req Request, today string, now time.Time) (rules.Vars, []Missing, []Fact) {
 	bySource := map[string]gateway.Result{}
 	for _, r := range results {
@@ -49,7 +52,7 @@ func bindBindings(bindings []manifest.Binding, results []gateway.Result, req Req
 	facts := []Fact{}
 	for _, b := range bindings {
 		var value any
-		source := b.Source
+		var source string
 		asof := now
 		cached := false
 		switch b.Source {
@@ -90,6 +93,7 @@ func bindBindings(bindings []manifest.Binding, results []gateway.Result, req Req
 	}
 	return vars, missing, facts
 }
+
 func derive(expr string, bySource map[string]gateway.Result, req Request, today string) any {
 	fn, arg, ok := strings.Cut(expr, "(")
 	if !ok || !strings.HasSuffix(arg, ")") {

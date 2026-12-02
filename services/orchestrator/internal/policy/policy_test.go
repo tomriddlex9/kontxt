@@ -2,8 +2,9 @@ package policy
 
 import (
 	"context"
-	"contextstudio/orchestrator/internal/identity"
 	"testing"
+
+	"contextstudio/orchestrator/internal/identity"
 )
 
 func TestOPAFieldAndIdentityPolicy(t *testing.T) {

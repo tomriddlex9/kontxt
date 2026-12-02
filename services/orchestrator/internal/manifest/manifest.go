@@ -136,6 +136,7 @@ func (m Manifest) Body() ([]byte, error) {
 	}
 	return canonicalBodyBytes(raw)
 }
+
 func canonicalBodyBytes(raw []byte) ([]byte, error) {
 	var body map[string]any
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -154,9 +155,11 @@ func canonicalBodyBytes(raw []byte) ([]byte, error) {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
 
-var idPattern = regexp.MustCompile(`^ctx_[a-z0-9_]{1,80}$`)
-var semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-test\.[0-9a-f]{12})?$`)
-var pathPattern = regexp.MustCompile(`^(employee|leave|request|remote|device)\.[a-z][a-z0-9_]*$`)
+var (
+	idPattern     = regexp.MustCompile(`^ctx_[a-z0-9_]{1,80}$`)
+	semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-test\.[0-9a-f]{12})?$`)
+	pathPattern   = regexp.MustCompile(`^(employee|leave|request|remote|device)\.[a-z][a-z0-9_]*$`)
+)
 
 func (m Manifest) Verify(key ed25519.PublicKey) error {
 	if !idPattern.MatchString(m.ContextID) || !semverPattern.MatchString(m.Version) || m.Name == "" {
@@ -323,6 +326,7 @@ func (m Manifest) Verify(key ed25519.PublicKey) error {
 	}
 	return nil
 }
+
 func contains(xs []string, x string) bool {
 	for _, s := range xs {
 		if s == x {
@@ -331,6 +335,7 @@ func contains(xs []string, x string) bool {
 	}
 	return false
 }
+
 func LoadDir(dir string, key ed25519.PublicKey) ([]Manifest, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {

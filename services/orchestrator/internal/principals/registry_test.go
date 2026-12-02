@@ -2,36 +2,45 @@ package principals
 
 import (
 	"context"
-	contracts "contextstudio/contracts"
-	"contextstudio/orchestrator/internal/delivery"
-	"contextstudio/orchestrator/internal/identity"
 	"errors"
 	"testing"
 	"time"
+
+	contracts "contextstudio/contracts"
+	"contextstudio/orchestrator/internal/delivery"
+	"contextstudio/orchestrator/internal/identity"
 )
 
 func grant() contracts.MachinePrincipalGrant {
 	return contracts.MachinePrincipalGrant{Id: "app_test", Kind: "app", Active: true, Domains: []contracts.Domain{"HR"}, AllowedContexts: []string{"ctx_wfa"}, EmployeeIds: []string{"E1042"}, RateLimitPerSecond: 2, GrantVersion: 1}
 }
+
 func subject() identity.Principal {
 	return identity.Principal{Subject: "app_test", CallerKind: "app", Domains: []string{"HR"}, AllowedContexts: []string{"ctx_wfa"}, EmployeeIDs: []string{"E1042"}, GrantVersion: 1}
 }
+
 func registry(t *testing.T) (*Registry, *delivery.Store) {
 	t.Helper()
 	s, e := delivery.Open(t.TempDir(), make([]byte, 32), 1<<20)
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	r, e := Open(s)
 	if e != nil {
 		t.Fatal(e)
 	}
 	return r, s
 }
+
 func syncGrant(r *Registry, gs ...contracts.MachinePrincipalGrant) error {
 	return r.Synchronize(context.Background(), func(context.Context) ([]contracts.MachinePrincipalGrant, error) { return gs, nil })
 }
+
 func TestDurableMirrorRequiresAuthoritativeSync(t *testing.T) {
 	r, s := registry(t)
 	g := grant()
@@ -66,6 +75,7 @@ func TestDurableMirrorRequiresAuthoritativeSync(t *testing.T) {
 		t.Fatal("invalid version accepted")
 	}
 }
+
 func TestVersionRotationDisableAndScopeDenials(t *testing.T) {
 	r, _ := registry(t)
 	g := grant()
@@ -111,6 +121,7 @@ func TestVersionRotationDisableAndScopeDenials(t *testing.T) {
 		t.Fatal("lost high-water mark", e)
 	}
 }
+
 func TestGrantValidationRateAndStorage(t *testing.T) {
 	r, s := registry(t)
 	g := grant()
@@ -143,7 +154,9 @@ func TestGrantValidationRateAndStorage(t *testing.T) {
 	if e := r.Upsert(conflict); !errors.Is(e, ErrStale) {
 		t.Fatal("same-version mutation", e)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	g.GrantVersion = 2
 	if e := r.Upsert(g); !errors.Is(e, ErrStorage) {
 		t.Fatal("storage failure acknowledged", e)

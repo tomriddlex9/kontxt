@@ -1,21 +1,22 @@
 package httpapi
 
 import (
-	"connectrpc.com/connect"
 	"context"
-	contextv1 "contextstudio/contracts/rpc/contextstudio/v1"
-	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
-	"contextstudio/orchestrator/internal/delivery"
-	"contextstudio/orchestrator/internal/engine"
-	"contextstudio/orchestrator/internal/testutil"
 	"encoding/json"
 	"errors"
-	"google.golang.org/protobuf/types/known/structpb"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
+	contextv1 "contextstudio/contracts/rpc/contextstudio/v1"
+	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
+	"contextstudio/orchestrator/internal/delivery"
+	"contextstudio/orchestrator/internal/engine"
+	"contextstudio/orchestrator/internal/testutil"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestAgentProjectionExactByteBoundaryNeverDropsBusinessFields(t *testing.T) {
@@ -65,6 +66,7 @@ func TestAgentProjectionExactByteBoundaryNeverDropsBusinessFields(t *testing.T) 
 		t.Fatal("UTF8 byte budget treated as rune count")
 	}
 }
+
 func TestOversizedResolveRecordsCompletePackageBeforeTransportError(t *testing.T) {
 	s, key := fixtureService(t)
 	store, err := delivery.Open(t.TempDir(), make([]byte, 32), 1<<20)

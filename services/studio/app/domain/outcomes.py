@@ -3,15 +3,16 @@
 import json
 from collections import Counter
 from decimal import Decimal
+from typing import Any
 
 
-def normalized(value):
+def normalized(value: Any) -> Any:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return {"number": str(Decimal(str(value)).normalize())}
     return value
 
 
-def outcome_key(outcome_type, value, status="answered", unit=None):
+def outcome_key(outcome_type: str, value: Any, status: str = "answered", unit: str | None = None) -> str:
     return json.dumps(
         {"type": outcome_type, "status": status, "value": normalized(value), **({"unit": unit} if unit is not None else {})},
         sort_keys=True,
@@ -20,20 +21,20 @@ def outcome_key(outcome_type, value, status="answered", unit=None):
     )
 
 
-def outcome_status(outcome):
-    return outcome.get("status", "cant_decide" if outcome.get("value") == "cant_decide" else "answered")
+def outcome_status(outcome: dict[str, Any]) -> str:
+    return str(outcome.get("status", "cant_decide" if outcome.get("value") == "cant_decide" else "answered"))
 
 
-def compare(expected, actual, expected_status=None, actual_status="answered"):
-    return normalized(expected) == normalized(actual) and (
+def compare(expected: Any, actual: Any, expected_status: str | None = None, actual_status: str = "answered") -> bool:
+    return bool(normalized(expected) == normalized(actual)) and (
         expected_status is None or expected_status == actual_status
     )
 
 
-def coverage_complete(manifest, results, rule_coverage):
-    counters = Counter()
-    classes = Counter()
-    expected_keys = set()
+def coverage_complete(manifest: dict[str, Any], results: list[dict[str, Any]], rule_coverage: dict[str, set[str]]) -> tuple[bool, dict[str, int]]:
+    counters: Counter[str] = Counter()
+    classes: Counter[str] = Counter()
+    expected_keys: set[str] = set()
     outcome_type = manifest["intent"]["outcome_type"]
     for result in results:
         status = result.get("actualStatus", "answered")

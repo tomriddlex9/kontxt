@@ -50,6 +50,7 @@ func NewRecorder(url, token string, log *slog.Logger, dir string, key []byte, ma
 	}
 	return newRecorder(url, token, log, &http.Client{Timeout: 3 * time.Second}, store), nil
 }
+
 func newRecorder(url, token string, log *slog.Logger, client *http.Client, store *delivery.Store) *Recorder {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &Recorder{url: strings.TrimSuffix(url, "/") + "/v1/runs", token: token, log: log, store: store, client: client, wake: make(chan struct{}, 1), done: make(chan struct{}), ctx: ctx, cancel: cancel}
@@ -66,6 +67,7 @@ func newRecorder(url, token string, log *slog.Logger, client *http.Client, store
 	go r.loop()
 	return r
 }
+
 func (r *Recorder) Submit(v Record) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -89,6 +91,7 @@ func (r *Recorder) Stats() map[string]any {
 	st := r.store.Stats()
 	return map[string]any{"pending": st.Pending, "bytes": st.Bytes, "max_bytes": st.MaxBytes, "delivered": r.delivered.Load(), "delivery_failures": r.failures.Load(), "backpressure": r.backpressure.Load(), "corrupt": r.corrupt.Load()}
 }
+
 func (r *Recorder) loop() {
 	defer close(r.done)
 	backoff := time.Second
@@ -161,6 +164,7 @@ func (r *Recorder) loop() {
 		}
 	}
 }
+
 func (r *Recorder) Close(ctx context.Context) {
 	r.close.Do(r.cancel)
 	select {

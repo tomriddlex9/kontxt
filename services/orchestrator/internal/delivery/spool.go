@@ -18,9 +18,11 @@ import (
 	"syscall"
 )
 
-var ErrFull = errors.New("run spool is full")
-var ErrClosed = errors.New("run spool is closed")
-var idRE = regexp.MustCompile(`^run_[a-zA-Z0-9_-]{1,100}$`)
+var (
+	ErrFull   = errors.New("run spool is full")
+	ErrClosed = errors.New("run spool is closed")
+	idRE      = regexp.MustCompile(`^run_[a-zA-Z0-9_-]{1,100}$`)
+)
 
 const magic = "HCSPOOL1"
 
@@ -40,22 +42,22 @@ type Store struct {
 
 func Open(dir string, key []byte, max int64) (*Store, error) {
 	if len(key) != 32 {
-		return nil, errors.New("RUN_SPOOL_KEY must decode to 32 bytes")
+		return nil, errors.New("rUN_SPOOL_KEY must decode to 32 bytes")
 	}
 	if max < 1024 {
 		return nil, errors.New("run spool capacity must be at least 1024 bytes")
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, errors.New("run spool must be a real directory")
 	}
-	if err := os.Chmod(dir, 0700); err != nil {
+	if err := os.Chmod(dir, 0o700); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +99,7 @@ func Open(dir string, key []byte, max int64) (*Store, error) {
 			_ = s.Close()
 			return nil, fmt.Errorf("run spool authentication failed for %s", id)
 		}
-		if err = os.Chmod(filepath.Join(dir, entry.Name()), 0600); err != nil {
+		if err = os.Chmod(filepath.Join(dir, entry.Name()), 0o600); err != nil {
 			_ = s.Close()
 			return nil, err
 		}
@@ -105,12 +107,14 @@ func Open(dir string, key []byte, max int64) (*Store, error) {
 	}
 	return s, nil
 }
+
 func (s *Store) file(id string) (string, error) {
 	if !idRE.MatchString(id) {
 		return "", errors.New("invalid run ID")
 	}
 	return filepath.Join(s.dir, id+".run"), nil
 }
+
 func (s *Store) read(id string) ([]byte, error) {
 	file, err := s.file(id)
 	if err != nil {
@@ -133,6 +137,7 @@ func (s *Store) read(id string) ([]byte, error) {
 	}
 	return s.aead.Open(nil, raw[len(magic):len(magic)+n], raw[len(magic)+n:], []byte(id))
 }
+
 func (s *Store) Get(id string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -141,7 +146,8 @@ func (s *Store) Get(id string) ([]byte, error) {
 	}
 	return s.read(id)
 }
-func (s *Store) Put(id string, payload []byte) error {
+
+func (s *Store) Put(id string, payload []byte) (resultErr error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -173,8 +179,12 @@ func (s *Store) Put(id string, payload []byte) error {
 		return err
 	}
 	name := tmp.Name()
-	defer os.Remove(name)
-	if err = tmp.Chmod(0600); err == nil {
+	defer func() {
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			resultErr = errors.Join(resultErr, err)
+		}
+	}()
+	if err = tmp.Chmod(0o600); err == nil {
 		_, err = tmp.Write(raw)
 	}
 	if err == nil {
@@ -193,6 +203,7 @@ func (s *Store) Put(id string, payload []byte) error {
 	s.used += int64(len(raw))
 	return syncDir(s.dir)
 }
+
 func (s *Store) IDs() ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -212,6 +223,7 @@ func (s *Store) IDs() ([]string, error) {
 	sort.Strings(ids)
 	return ids, nil
 }
+
 func (s *Store) Acknowledge(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -232,6 +244,7 @@ func (s *Store) Acknowledge(id string) error {
 	s.used -= info.Size()
 	return syncDir(s.dir)
 }
+
 func (s *Store) Stats() Stats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -244,11 +257,13 @@ func (s *Store) Stats() Stats {
 	}
 	return Stats{Pending: pending, Bytes: s.used, MaxBytes: s.max}
 }
+
 func (s *Store) CanAccept() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return !s.closed && s.max-s.used >= 1024
 }
+
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -259,11 +274,12 @@ func (s *Store) Close() error {
 	_ = syscall.Flock(int(s.lock.Fd()), syscall.LOCK_UN)
 	return s.lock.Close()
 }
+
 func syncDir(dir string) error {
 	f, err := os.Open(dir)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	return f.Sync()
+	syncErr := f.Sync()
+	return errors.Join(syncErr, f.Close())
 }

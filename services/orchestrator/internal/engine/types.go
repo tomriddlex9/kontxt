@@ -5,9 +5,11 @@ import (
 	"time"
 )
 
-var ErrUnknownContext = errors.New("no permitted live context found")
-var ErrForbidden = errors.New("context access denied")
-var ErrRetired = errors.New("Context is retired")
+var (
+	ErrUnknownContext = errors.New("no permitted live context found")
+	ErrForbidden      = errors.New("context access denied")
+	ErrRetired        = errors.New("context is retired")
+)
 
 type Request struct {
 	QuestionRead   bool           `json:"-"`

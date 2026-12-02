@@ -11,8 +11,10 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-var ErrSchema = errors.New("input_schema must be valid JSON Schema 2020-12; external resources are disabled")
-var ErrInputs = errors.New("Inputs do not match this Context's published schema; edit the understood inputs")
+var (
+	ErrSchema = errors.New("input_schema must be valid JSON Schema 2020-12; external resources are disabled")
+	ErrInputs = errors.New("inputs do not match this Context's published schema; edit the understood inputs")
+)
 
 type denyExternal struct{}
 
@@ -48,6 +50,7 @@ func Compile(document map[string]any) (*Validator, error) {
 	}
 	return &Validator{schema}, nil
 }
+
 func (v *Validator) Validate(inputs map[string]any) error {
 	if inputs == nil {
 		inputs = map[string]any{}
@@ -136,6 +139,7 @@ func (v *Validator) shape() Shape {
 	visit(v.schema)
 	return shape
 }
+
 func (v *Validator) ReaderShape() map[string]any {
 	shape := v.shape()
 	properties := map[string]any{}

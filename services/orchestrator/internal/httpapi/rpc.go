@@ -30,22 +30,29 @@ func (s *Server) rpcHandler() (string, http.Handler) {
 					code = connect.CodeUnavailable
 				} else if errors.Is(err, principals.ErrDenied) {
 					code = connect.CodePermissionDenied
-				} else if errors.Is(err, principals.ErrRateLimited) {
+				} else if errors.Is(err, principals.ErrRateLimited) || errors.Is(err, ErrHumanRateLimited) {
 					code = connect.CodeResourceExhausted
 				}
-				return nil, connect.NewError(code, errors.New("Access token or machine grant is unavailable, invalid, or rate limited"))
+				failure := connect.NewError(code, errors.New("access token or current grant is unavailable, invalid, or rate limited"))
+				if code == connect.CodeResourceExhausted {
+					failure.Meta().Set("Retry-After", "1")
+				}
+				return nil, failure
 			}
 			return next(context.WithValue(ctx, principalKey{}, p), request)
 		}
 	})
 	return contextstudiov1connect.NewRuntimeServiceHandler(&runtimeRPC{server: s}, connect.WithInterceptors(auth), connect.WithReadMaxBytes(256<<10), connect.WithSendMaxBytes(2<<20))
 }
+
 func (a *runtimeRPC) RunContext(ctx context.Context, request *connect.Request[contextv1.RunContextRequest]) (*connect.Response[contextv1.ContextPackageResponse], error) {
 	return a.run(ctx, request, false)
 }
+
 func (a *runtimeRPC) ResolveContext(ctx context.Context, request *connect.Request[contextv1.RunContextRequest]) (*connect.Response[contextv1.ContextPackageResponse], error) {
 	return a.run(ctx, request, true)
 }
+
 func (a *runtimeRPC) run(ctx context.Context, request *connect.Request[contextv1.RunContextRequest], resolve bool) (*connect.Response[contextv1.ContextPackageResponse], error) {
 	msg := request.Msg
 	if msg.GetContextId() == "" {
@@ -58,10 +65,11 @@ func (a *runtimeRPC) run(ctx context.Context, request *connect.Request[contextv1
 	}
 	return rpcResponse(result)
 }
+
 func (a *runtimeRPC) Ask(ctx context.Context, request *connect.Request[contextv1.AskRequest]) (*connect.Response[contextv1.ContextPackageResponse], error) {
 	question := request.Msg.GetQuestion()
 	if len(question) > 4096 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("Question must contain fewer than 4096 characters"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("question must contain fewer than 4096 characters"))
 	}
 	p, _ := ctx.Value(principalKey{}).(identity.Principal)
 	input := AskRequest{Question: question, ContextID: request.Msg.GetContextId(), EmployeeID: request.Msg.GetEmployeeId(), Version: request.Msg.GetVersion(), Mode: request.Msg.GetMode()}
@@ -78,10 +86,11 @@ func (a *runtimeRPC) Ask(ctx context.Context, request *connect.Request[contextv1
 	}
 	return rpcResponse(result)
 }
+
 func rpcResponse(result *engine.Result) (*connect.Response[contextv1.ContextPackageResponse], error) {
 	raw, err := json.Marshal(result)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("Context package does not match its generated document contract"))
+		return nil, connect.NewError(connect.CodeInternal, errors.New("context package does not match its generated document contract"))
 	}
 	var document map[string]any
 	if err = json.Unmarshal(raw, &document); err != nil {
@@ -89,12 +98,13 @@ func rpcResponse(result *engine.Result) (*connect.Response[contextv1.ContextPack
 	}
 	value, err := structpb.NewStruct(document)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("Context package cannot be encoded as a protobuf document"))
+		return nil, connect.NewError(connect.CodeInternal, errors.New("context package cannot be encoded as a protobuf document"))
 	}
 	response := connect.NewResponse(&contextv1.ContextPackageResponse{Package: value})
 	response.Header().Set("X-Trace-Id", result.TraceID)
 	return response, nil
 }
+
 func rpcError(ctx context.Context, err error) error {
 	var budget *AgentBudgetError
 	if errors.As(err, &budget) {

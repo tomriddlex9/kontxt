@@ -10,20 +10,23 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import jwt
 from sqlalchemy import select, text
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.contexts import document, identity, put_document
 from app.auth import fail, hash_password
+from app.config import Settings
 from app.contracts import validate
-from app.db import ApiClientRecord, ContextRecord, PrincipalRecord, audit, now
+from app.db import ApiClientRecord, ContextRecord, PrincipalRecord, User, audit, now
+from app.types import JsonObject
 
 
-def next_grant_version(current):
+def next_grant_version(current: int) -> int:
     if current >= 9_007_199_254_740_991:
         fail(409, "grant_version_exhausted", "Register a new client before changing this authorization grant")
     return current + 1
 
 
-def sync_user_principal(db, user):
+def sync_user_principal(db: Session, user: User) -> PrincipalRecord:
     db.flush()
     principal = db.get(PrincipalRecord, user.id)
     if principal and principal.kind != "user":
@@ -36,8 +39,10 @@ def sync_user_principal(db, user):
     return principal
 
 
-def public_client(db, client):
+def public_client(db: Session, client: ApiClientRecord) -> JsonObject:
     principal = db.get(PrincipalRecord, client.id)
+    if not principal:
+        fail(404, "client_not_found", "This registered client principal is unavailable")
     return validate("ApiClient", {"id": client.id, "name": principal.name, "kind": principal.kind,
         "active": principal.active, "domains": client.domains, "contextIds": client.context_ids,
         "employeeIds": client.employee_ids, "rateLimitPerSecond": client.rate_limit_per_s,
@@ -45,14 +50,16 @@ def public_client(db, client):
         **({"lastUsedAt": client.last_used_at} if client.last_used_at else {})})
 
 
-def principal_grant(db, client):
+def principal_grant(db: Session, client: ApiClientRecord) -> JsonObject:
     principal = db.get(PrincipalRecord, client.id)
+    if not principal:
+        fail(409, "client_principal_unavailable", "A registered client requires an existing principal")
     return validate("MachinePrincipalGrant", {"id": principal.id, "kind": principal.kind, "active": principal.active,
         "domains": client.domains, "allowed_contexts": client.context_ids, "employee_ids": client.employee_ids,
         "rate_limit_per_second": client.rate_limit_per_s, "grant_version": client.grant_version})
 
 
-def validate_scopes(db, value):
+def validate_scopes(db: Session, value: JsonObject) -> None:
     domains = set(value["domains"])
     for context_id in value["contextIds"]:
         context = db.get(ContextRecord, context_id)
@@ -64,7 +71,7 @@ def validate_scopes(db, value):
             fail(422, "invalid_employee_scope", "Select known employees in the client's domains; test-only identities are not machine scopes")
 
 
-def pending_grant(db, client, actor):
+def pending_grant(db: Session, client: ApiClientRecord, actor: str) -> None:
     client.sync_status = "pending"
     snapshot_id = f"{client.id}@{client.grant_version}"
     grant = principal_grant(db, client)
@@ -77,7 +84,7 @@ def pending_grant(db, client, actor):
                  "status": "pending", "updatedAt": now()}, "", actor)
 
 
-def sync_client(db, settings, client_id):
+def sync_client(db: Session, settings: Settings, client_id: str) -> bool:
     client = db.scalar(select(ApiClientRecord).where(ApiClientRecord.id == client_id).with_for_update())
     if not client or not settings.internal_service_token:
         return False
@@ -98,20 +105,20 @@ def sync_client(db, settings, client_id):
     return True
 
 
-def sync_pending(factory, settings, *, limit=10):
+def sync_pending(factory: sessionmaker[Session], settings: Settings, *, limit: int = 10) -> dict[str, int]:
     with factory() as db:
         ids = list(db.scalars(select(ApiClientRecord.id).where(ApiClientRecord.sync_status == "pending").limit(limit)))
     synced = 0
     for client_id in ids:
         with factory.begin() as db:
             db.info["identity"] = {"app.is_admin": "true"}
-            if db.bind.dialect.name == "postgresql":
+            if db.get_bind().dialect.name == "postgresql":
                 db.execute(text("SELECT set_config('app.is_admin','true',true)"))
             synced += bool(sync_client(db, settings, client_id))
     return {"attempted": len(ids), "synced": synced}
 
 
-def create_client(db, settings, actor, value):
+def create_client(db: Session, settings: Settings, actor: User, value: JsonObject) -> JsonObject:
     value = validate("CreateApiClient", value)
     validate_scopes(db, value)
     if not value["name"].strip():
@@ -131,12 +138,14 @@ def create_client(db, settings, actor, value):
     return {"client": public_client(db, client), "clientSecret": secret}
 
 
-def update_client(db, settings, actor, client_id, changes):
+def update_client(db: Session, settings: Settings, actor: User, client_id: str, changes: JsonObject) -> JsonObject:
     changes = validate("UpdateApiClient", changes)
     client = db.scalar(select(ApiClientRecord).where(ApiClientRecord.id == client_id).with_for_update())
     if not client:
         fail(404, "client_not_found", "This registered client does not exist")
     principal = db.get(PrincipalRecord, client_id)
+    if not principal:
+        fail(404, "client_not_found", "This registered client principal is unavailable")
     previous = public_client(db, client)
     merged = {**previous, **changes}
     if not merged["name"].strip():
@@ -156,7 +165,7 @@ def update_client(db, settings, actor, client_id, changes):
     return public_client(db, client)
 
 
-def rotate_client(db, settings, actor, client_id):
+def rotate_client(db: Session, settings: Settings, actor: User, client_id: str) -> JsonObject:
     client = db.scalar(select(ApiClientRecord).where(ApiClientRecord.id == client_id).with_for_update())
     if not client:
         fail(404, "client_not_found", "This registered client does not exist")
@@ -170,9 +179,9 @@ def rotate_client(db, settings, actor, client_id):
     return {"client": public_client(db, client), "clientSecret": secret}
 
 
-def issue_client_token(db, settings, client):
+def issue_client_token(db: Session, settings: Settings, client: ApiClientRecord) -> JsonObject | None:
     principal = db.get(PrincipalRecord, client.id)
-    if not principal.active or not sync_client(db, settings, client.id):
+    if not principal or not principal.active or not sync_client(db, settings, client.id):
         return None
     current = datetime.now(UTC)
     claims = {"iss": "context-studio", "aud": "context-runtime", "sub": principal.id,

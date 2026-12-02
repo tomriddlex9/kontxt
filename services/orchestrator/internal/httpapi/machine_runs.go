@@ -2,14 +2,15 @@ package httpapi
 
 import (
 	"bytes"
-	contracts "contextstudio/contracts"
-	"contextstudio/orchestrator/internal/identity"
 	"encoding/json"
 	"io"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
+
+	contracts "contextstudio/contracts"
+	"contextstudio/orchestrator/internal/identity"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -53,7 +54,7 @@ func (s *Server) machineRun(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "run_history_unavailable", "Run history delivery is unavailable; retry after recovery", "")
 		return
 	}
-	defer response.Body.Close()
+	defer closeUpstreamBody(response.Body, s.Log)
 	if response.StatusCode != 200 {
 		switch response.StatusCode {
 		case 401:

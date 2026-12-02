@@ -8,29 +8,31 @@ from datetime import date, timedelta
 import jwt
 from packaging.version import InvalidVersion, Version
 from sqlalchemy import select, text
+from sqlalchemy.orm import Session
 
 from app.application.contexts import document, identity, initial_assembly, put_document
 from app.auth import fail
-from app.config import ROOT, project_path
+from app.config import ROOT, Settings, project_path
 from app.contracts import validate
 from app.db import ContextRecord, User, VersionRecord, audit, now
+from app.types import AddInbox, JsonObject
 
 
-def require_egress_enabled(db):
+def require_egress_enabled(db: Session) -> None:
     configuration = document(db, "settings", "defaults")
     if not configuration or not configuration.document.get("egressEnabled", False):
         fail(503, "egress_disabled", "Enable KP egress in Settings before accepting new events or reconciling")
 
 
-def accept_event(db, settings, raw, signature, add_inbox):
+def accept_event(db: Session, settings: Settings, raw: bytes, signature: str, add_inbox: AddInbox) -> JsonObject:
     if len(raw) > 1_000_000:
         fail(413, "event_too_large", "KP events must be smaller than 1 MB")
     db.info["identity"] = {"app.is_admin": "true"}
-    if db.bind.dialect.name == "postgresql":
+    if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT set_config('app.is_admin', 'true', true)"))
     body_hash = hashlib.sha256(raw).hexdigest()
 
-    def quarantine(reason):
+    def quarantine(reason: str) -> JsonObject:
         require_egress_enabled(db)
         key = "quarantine_" + hashlib.sha256((body_hash + reason).encode()).hexdigest()[:24]
         if document(db, "egress", key):
@@ -87,7 +89,7 @@ def accept_event(db, settings, raw, signature, add_inbox):
     # CloudEvent idempotency is semantic: harmless whitespace/key ordering changes
     # between HTTP delivery and signed snapshot replay are still the same event.
     body_hash = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
-    if db.bind.dialect.name == "postgresql":
+    if db.get_bind().dialect.name == "postgresql":
         key = int(hashlib.sha256(body["id"].encode()).hexdigest()[:15], 16)
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
     existing_event = document(db, "egress", body["id"])
@@ -101,7 +103,7 @@ def accept_event(db, settings, raw, signature, add_inbox):
     require_egress_enabled(db)
     event_type, data = body["type"], body["data"]
     kp_id = data.get("kp", {}).get("id") or data.get("kp_id", "")
-    if kp_id and db.bind.dialect.name == "postgresql":
+    if kp_id and db.get_bind().dialect.name == "postgresql":
         key = int(hashlib.sha256(kp_id.encode()).hexdigest()[:15], 16)
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
     current = document(db, "kps", kp_id) if kp_id else None

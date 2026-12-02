@@ -1,0 +1,546 @@
+{
+  "formatVersion": 1,
+  "fixtureOnly": true,
+  "approvalEvidence": false,
+  "accessGrantEvidence": false,
+  "notice": "Historical synthetic source-derived artifacts. Signatures prove fixture integrity only; no runtime authority, human approvals or data grants are represented.",
+  "keyId": "recorded-fixture-manifest-v1",
+  "provenance": {
+    "seed": {
+      "path": "db/seed/demo.json",
+      "sha256": "sha256:4b53ed93db7a939a840b98fbba8a942aabc5885619d9126aee29ebc52f889d2c"
+    },
+    "schema": {
+      "path": "packages/contracts/schemas/models.schema.json",
+      "sha256": "sha256:ea596fc3e4fa0248bc3baaa31b8043138c9c582f0f5607811342f2c72293e65a"
+    },
+    "generator": {
+      "path": "tools/codegen/record-manifest-fixtures.py",
+      "sha256": "sha256:2350460b341cf2facd6876387a59f70f0bad810eabc1f319211ca4f0f9205e47"
+    }
+  },
+  "records": [
+    {
+      "contextSnapshot": {
+        "id": "ctx_wfa",
+        "name": "Work from abroad after leave",
+        "question": "Can this employee take leave and then work from abroad?",
+        "domain": "HR",
+        "owner": "HR Mobility",
+        "state": "live",
+        "version": "1.3.0",
+        "liveVersion": "1.3.0",
+        "outcomeType": "eligibility",
+        "outcomes": [
+          "Yes",
+          "Yes, with conditions",
+          "No",
+          "Can't decide"
+        ],
+        "inputs": [
+          "Employee",
+          "Leave days",
+          "Destination",
+          "Days abroad"
+        ],
+        "askers": [
+          "HR agents",
+          "People managers"
+        ],
+        "callers": [
+          "Ask",
+          "HR bot (Teams)"
+        ],
+        "pins": [
+          {
+            "kpId": "kp_7a1cfee662e4",
+            "version": "1.0",
+            "ruleIds": [
+              "R5",
+              "R6",
+              "R7"
+            ]
+          },
+          {
+            "kpId": "kp_remote_002",
+            "version": "1.3",
+            "ruleIds": [
+              "R1",
+              "R2",
+              "R4"
+            ]
+          },
+          {
+            "kpId": "kp_infosec_003",
+            "version": "3.0",
+            "ruleIds": [
+              "R5"
+            ]
+          }
+        ],
+        "dataProducts": [
+          "dp_hris",
+          "dp_leave",
+          "dp_remote",
+          "dp_device"
+        ],
+        "examples": {
+          "pass": 24,
+          "total": 24
+        },
+        "cantDecideRate": 3.8,
+        "answers7d": [
+          12,
+          18,
+          15,
+          21,
+          19,
+          7,
+          4
+        ],
+        "reviewBy": "2027-05-01",
+        "needsAttention": "Remote Work Policy v1.4 is live; this Context uses v1.3."
+      },
+      "snapshotHash": "sha256:9f86f801486898a12345e1f07dfd35fd74c10f0a72fb77103d06bf49e39a9b95",
+      "source": {
+        "path": "services/orchestrator/manifests/ctx_wfa.source.json",
+        "sha256": "sha256:c8c7d57567ac102ca9f61a7ab86b193c415e23d1cbc193ebfc3c59911451bc47"
+      },
+      "manifest": {
+        "name": "Work from abroad after leave",
+        "version": "1.3.0",
+        "status": "live",
+        "data_products": [
+          "hris",
+          "leave",
+          "remote",
+          "device"
+        ],
+        "rules": [
+          {
+            "id": "remote_R1",
+            "kp": "kp_remote_002",
+            "kp_version": "1.3",
+            "page": 3,
+            "kind": "precondition",
+            "text": "the employee cannot work from abroad.",
+            "cel": "employee.service_days >= 180",
+            "source_rule_id": "R1"
+          },
+          {
+            "id": "R5",
+            "kp": "kp_7a1cfee662e4",
+            "kp_version": "1.0",
+            "page": 16,
+            "kind": "precondition",
+            "text": "the employee is entitled to 15 days of privilege leave per 12-month period.",
+            "cel": "employee.service_days >= 240 && employee.employment_type == 'Full-time'",
+            "source_rule_id": "R5"
+          },
+          {
+            "id": "R6",
+            "kp": "kp_7a1cfee662e4",
+            "kp_version": "1.0",
+            "page": 16,
+            "kind": "rule",
+            "text": "balance accrues up to 60 days; up to 8 days per year may be encashed.",
+            "cel": "leave.pl_balance >= request.days",
+            "source_rule_id": "R6"
+          },
+          {
+            "id": "R7",
+            "kp": "kp_7a1cfee662e4",
+            "kp_version": "1.0",
+            "page": 17,
+            "kind": "rule",
+            "text": "the employee applies at least 7 full working days in advance and gets manager approval.",
+            "cel": "request.notice_working_days >= 7",
+            "source_rule_id": "R7"
+          },
+          {
+            "id": "remote_R2",
+            "kp": "kp_remote_002",
+            "kp_version": "1.3",
+            "page": 4,
+            "kind": "rule",
+            "text": "total days abroad must not exceed 30 working days per calendar year.",
+            "cel": "remote.days_used + request.abroad_days <= 30",
+            "source_rule_id": "R2"
+          },
+          {
+            "id": "device_R5",
+            "kp": "kp_infosec_003",
+            "kp_version": "3.0",
+            "page": 9,
+            "kind": "rule",
+            "text": "they use a company laptop enrolled in the VPN.",
+            "cel": "device.vpn_enrolled == true",
+            "source_rule_id": "R5"
+          }
+        ],
+        "bindings": [
+          {
+            "fact": "Employee service tenure",
+            "var": "employee.service_days",
+            "source": "derived",
+            "expr": "days_since(hris.date_of_joining)",
+            "owner": "HRIS team",
+            "unit": "days"
+          },
+          {
+            "fact": "Employment type",
+            "var": "employee.employment_type",
+            "source": "hris",
+            "field": "employment_type",
+            "owner": "HRIS team"
+          },
+          {
+            "fact": "Privilege leave balance",
+            "var": "leave.pl_balance",
+            "source": "leave",
+            "field": "pl_balance",
+            "owner": "HR Operations"
+          },
+          {
+            "fact": "Requested duration",
+            "var": "request.days",
+            "source": "question",
+            "field": "days"
+          },
+          {
+            "fact": "Advance notice",
+            "var": "request.notice_working_days",
+            "source": "derived",
+            "expr": "working_days_until(request.start_date)"
+          },
+          {
+            "fact": "Days already worked abroad",
+            "var": "remote.days_used",
+            "source": "remote",
+            "field": "days_used",
+            "owner": "Global Mobility",
+            "unit": "days"
+          },
+          {
+            "fact": "Requested days abroad",
+            "var": "request.abroad_days",
+            "source": "question",
+            "field": "abroad_days",
+            "unit": "days"
+          },
+          {
+            "fact": "Destination",
+            "var": "request.destination",
+            "source": "question",
+            "field": "destination"
+          },
+          {
+            "fact": "Company laptop VPN enabled",
+            "var": "device.vpn_enrolled",
+            "source": "device",
+            "field": "vpn_enrolled",
+            "owner": "IT Device team"
+          }
+        ],
+        "conditions": [
+          {
+            "text": "Manager approves leave and time abroad in advance",
+            "policy": "kp_remote_002@1.3#R4"
+          },
+          {
+            "text": "Global Mobility confirms the destination before departure",
+            "policy": "kp_remote_002@1.3#R4"
+          }
+        ],
+        "context_id": "ctx_wfa",
+        "intent": {
+          "outcome_type": "eligibility",
+          "input_schema": {
+            "type": "object",
+            "required": [
+              "days",
+              "start_date",
+              "abroad_days",
+              "destination"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              },
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "abroad_days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              },
+              "destination": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "governance": {
+          "callers": [
+            "Ask",
+            "HR bot (Teams)"
+          ],
+          "domains": [
+            "HR"
+          ],
+          "effective_from": "2026-01-01",
+          "review_by": "2027-05-01"
+        },
+        "execution": {
+          "order": [
+            "remote_R1",
+            "R5",
+            "R6",
+            "R7",
+            "remote_R2",
+            "device_R5"
+          ]
+        },
+        "relationships": [],
+        "chains": [],
+        "knowledge_pins": [
+          {
+            "kp_id": "kp_7a1cfee662e4",
+            "kp_version": "1.0",
+            "payload_hash": "sha256:e66cdc93894d02c8516f856c8e5f518512f5ecfdb06995bf8759f314fbd9d0c9"
+          },
+          {
+            "kp_id": "kp_remote_002",
+            "kp_version": "1.3",
+            "payload_hash": "sha256:662b68cffb01f2303103e2c3f7a3d55abeedca4493935ad8a974a5c484d732cf"
+          },
+          {
+            "kp_id": "kp_infosec_003",
+            "kp_version": "3.0",
+            "payload_hash": "sha256:0e1d028c91158658dad093848cef134ca5edb0f909ad8c9003a09cdecddcb5aa"
+          }
+        ],
+        "manifest_hash": "sha256:b0bfc741b6f6c50b3649903b1ba5fdf50e1cca0240eb83db93dc9b0e1f09952e",
+        "signature": "eyJhbGciOiJFZERTQSIsImtpZCI6InJlY29yZGVkLWZpeHR1cmUtbWFuaWZlc3QtdjEiLCJ0eXAiOiJKV1QifQ.eyJjb250ZXh0X2lkIjoiY3R4X3dmYSIsInZlcnNpb24iOiIxLjMuMCIsIm1hbmlmZXN0X2hhc2giOiJzaGEyNTY6YjBiZmM3NDFiNmY2YzUwYjM2NDk5MDNiMWJhNWZkZjUwZTFjY2EwMjQwZWI4M2RiOTNkYzliMGUxZjA5OTUyZSJ9.Z0FYAcp-fvrqptNth8V8khaElhjd8mdA__2rWxC_C3lIIV60HWoenjP3XlqrEP53wdxM9hmcAprW1wzxF3hpAw"
+      },
+      "signatureWithRuntimeKid": "eyJhbGciOiJFZERTQSIsImtpZCI6ImxvY2FsLW1hbmlmZXN0IiwidHlwIjoiSldUIn0.eyJjb250ZXh0X2lkIjoiY3R4X3dmYSIsInZlcnNpb24iOiIxLjMuMCIsIm1hbmlmZXN0X2hhc2giOiJzaGEyNTY6YjBiZmM3NDFiNmY2YzUwYjM2NDk5MDNiMWJhNWZkZjUwZTFjY2EwMjQwZWI4M2RiOTNkYzliMGUxZjA5OTUyZSJ9.mAnD7dk8_VfsCU5-1WEVeSnO9_2ht0hglcjy2T7L0QkF7aPbQChRsrdFanoJ6vrLLWL5x8tqWcFHvPGHHtXBCg"
+    },
+    {
+      "contextSnapshot": {
+        "id": "ctx_pl_elig",
+        "name": "Privilege leave eligibility",
+        "question": "Can this employee take privilege leave for these dates?",
+        "domain": "HR",
+        "owner": "Siddhant S.",
+        "state": "live",
+        "version": "1.2.0",
+        "liveVersion": "1.2.0",
+        "outcomeType": "eligibility",
+        "outcomes": [
+          "Yes",
+          "Yes, with conditions",
+          "No",
+          "Can't decide"
+        ],
+        "inputs": [
+          "Employee",
+          "Leave start date",
+          "Number of days"
+        ],
+        "askers": [
+          "Employees (about themselves)",
+          "People managers",
+          "HR agents"
+        ],
+        "callers": [
+          "Ask",
+          "HR bot (Teams)",
+          "Leave app"
+        ],
+        "pins": [
+          {
+            "kpId": "kp_7a1cfee662e4",
+            "version": "1.0",
+            "ruleIds": [
+              "R5",
+              "R6",
+              "R7"
+            ]
+          }
+        ],
+        "dataProducts": [
+          "dp_hris",
+          "dp_leave"
+        ],
+        "examples": {
+          "pass": 18,
+          "total": 18
+        },
+        "cantDecideRate": 0.6,
+        "answers7d": [
+          42,
+          51,
+          38,
+          60,
+          57,
+          22,
+          18
+        ],
+        "reviewBy": "2027-02-06"
+      },
+      "snapshotHash": "sha256:d4358be64366fa642ebaee816698ca9762f64161f1d79658ff503a9f931c2122",
+      "source": {
+        "path": "services/orchestrator/manifests/ctx_pl_elig.source.json",
+        "sha256": "sha256:f45a3a1811265c117d01dad2edc076b8ea03cce00b05a1ccb1d0836031a318d5"
+      },
+      "manifest": {
+        "name": "Privilege leave eligibility",
+        "version": "1.2.0",
+        "status": "live",
+        "data_products": [
+          "hris",
+          "leave"
+        ],
+        "rules": [
+          {
+            "id": "R5",
+            "kp": "kp_7a1cfee662e4",
+            "kp_version": "1.0",
+            "page": 16,
+            "kind": "precondition",
+            "text": "the employee is entitled to 15 days of privilege leave per 12-month period.",
+            "cel": "employee.service_days >= 240 && employee.employment_type == 'Full-time'",
+            "source_rule_id": "R5"
+          },
+          {
+            "id": "R6",
+            "kp": "kp_7a1cfee662e4",
+            "kp_version": "1.0",
+            "page": 16,
+            "kind": "rule",
+            "text": "balance accrues up to 60 days; up to 8 days per year may be encashed.",
+            "cel": "leave.pl_balance >= request.days",
+            "source_rule_id": "R6"
+          },
+          {
+            "id": "R7",
+            "kp": "kp_7a1cfee662e4",
+            "kp_version": "1.0",
+            "page": 17,
+            "kind": "rule",
+            "text": "the employee applies at least 7 full working days in advance and gets manager approval.",
+            "cel": "request.notice_working_days >= 7",
+            "source_rule_id": "R7"
+          }
+        ],
+        "bindings": [
+          {
+            "fact": "Employee service tenure",
+            "var": "employee.service_days",
+            "source": "derived",
+            "expr": "days_since(hris.date_of_joining)",
+            "owner": "HRIS team",
+            "unit": "days"
+          },
+          {
+            "fact": "Employment type",
+            "var": "employee.employment_type",
+            "source": "hris",
+            "field": "employment_type",
+            "owner": "HRIS team"
+          },
+          {
+            "fact": "Privilege leave balance",
+            "var": "leave.pl_balance",
+            "source": "leave",
+            "field": "pl_balance",
+            "owner": "HR Operations"
+          },
+          {
+            "fact": "Requested duration",
+            "var": "request.days",
+            "source": "question",
+            "field": "days"
+          },
+          {
+            "fact": "Advance notice",
+            "var": "request.notice_working_days",
+            "source": "derived",
+            "expr": "working_days_until(request.start_date)"
+          }
+        ],
+        "conditions": [
+          {
+            "text": "Manager approves the request before the leave starts",
+            "policy": "kp_7a1cfee662e4@1.0#R7"
+          },
+          {
+            "when": "leave.pl_balance - request.days > 0",
+            "text": "Remaining balance carries forward, capped at 60 days",
+            "policy": "kp_7a1cfee662e4@1.0#R6"
+          }
+        ],
+        "context_id": "ctx_pl_elig",
+        "intent": {
+          "outcome_type": "eligibility",
+          "input_schema": {
+            "type": "object",
+            "required": [
+              "days",
+              "start_date"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              },
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          }
+        },
+        "governance": {
+          "callers": [
+            "Ask",
+            "HR bot (Teams)",
+            "Leave app"
+          ],
+          "domains": [
+            "HR"
+          ],
+          "effective_from": "2026-01-01",
+          "review_by": "2027-02-06"
+        },
+        "execution": {
+          "order": [
+            "R5",
+            "R6",
+            "R7"
+          ]
+        },
+        "relationships": [],
+        "chains": [],
+        "knowledge_pins": [
+          {
+            "kp_id": "kp_7a1cfee662e4",
+            "kp_version": "1.0",
+            "payload_hash": "sha256:e66cdc93894d02c8516f856c8e5f518512f5ecfdb06995bf8759f314fbd9d0c9"
+          }
+        ],
+        "manifest_hash": "sha256:83db968290bcc5dba17e173df7fdd7a19fb40deb537f4cd3781437cc4990844c",
+        "signature": "eyJhbGciOiJFZERTQSIsImtpZCI6InJlY29yZGVkLWZpeHR1cmUtbWFuaWZlc3QtdjEiLCJ0eXAiOiJKV1QifQ.eyJjb250ZXh0X2lkIjoiY3R4X3BsX2VsaWciLCJ2ZXJzaW9uIjoiMS4yLjAiLCJtYW5pZmVzdF9oYXNoIjoic2hhMjU2OjgzZGI5NjgyOTBiY2M1ZGJhMTdlMTczZGY3ZmRkN2ExOWZiNDBkZWI1MzdmNGNkMzc4MTQzN2NjNDk5MDg0NGMifQ._AcEPZd8rheIxC_FGkmz_2GxLcKzFmU27D8sPq2Qg5By9_4fEcwvM9nEKNBxFxwJBlDe0PkGEU7Sv6-o2rNNAQ"
+      },
+      "signatureWithRuntimeKid": "eyJhbGciOiJFZERTQSIsImtpZCI6ImxvY2FsLW1hbmlmZXN0IiwidHlwIjoiSldUIn0.eyJjb250ZXh0X2lkIjoiY3R4X3BsX2VsaWciLCJ2ZXJzaW9uIjoiMS4yLjAiLCJtYW5pZmVzdF9oYXNoIjoic2hhMjU2OjgzZGI5NjgyOTBiY2M1ZGJhMTdlMTczZGY3ZmRkN2ExOWZiNDBkZWI1MzdmNGNkMzc4MTQzN2NjNDk5MDg0NGMifQ.v96kO8_X-IGxGXIwrD5pWKoxyTQsIYtSgxiDs6LAHDXyzOULNUIKN8vY1r7PqnQrU4SZQElJ_gY6HaJn5ZWwDQ"
+    }
+  ],
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAsIUcSYR4a+qKhex+6Haf5Wy4uwGOTjCmUBZmmNhHlrQ=\n-----END PUBLIC KEY-----\n"
+}

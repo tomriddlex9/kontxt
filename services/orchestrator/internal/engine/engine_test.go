@@ -36,9 +36,11 @@ func setup(t testing.TB) (*engine.Engine, ed25519.PrivateKey) {
 	}
 	return e, priv
 }
+
 func request(emp string, days, abroad float64) engine.Request {
 	return engine.Request{EmployeeID: emp, Mode: "test", Today: "2026-12-02", Inputs: map[string]any{"days": days, "start_date": "2026-12-14", "abroad_days": abroad, "destination": "Dubai"}}
 }
+
 func TestGoldenWFA(t *testing.T) {
 	e, _ := setup(t)
 	cases := 0
@@ -74,6 +76,7 @@ func TestGoldenWFA(t *testing.T) {
 		t.Fatal("insufficient golden cases")
 	}
 }
+
 func TestLeaveBoundaryAndNotice(t *testing.T) {
 	e, _ := setup(t)
 	for _, c := range []struct {
@@ -89,6 +92,7 @@ func TestLeaveBoundaryAndNotice(t *testing.T) {
 		}
 	}
 }
+
 func TestAuthorizationAndInputValidation(t *testing.T) {
 	e, _ := setup(t)
 	asker := identity.Principal{Subject: "asker", EmployeeID: "E1042", Roles: []string{"asker"}, Domains: []string{"HR"}}
@@ -115,6 +119,7 @@ func TestAuthorizationAndInputValidation(t *testing.T) {
 		t.Fatal("invalid date accepted")
 	}
 }
+
 func TestImmutablePublishedVersion(t *testing.T) {
 	e, key := setup(t)
 	m := testutil.Source(t, "ctx_wfa")
@@ -133,6 +138,7 @@ func TestImmutablePublishedVersion(t *testing.T) {
 		t.Fatal("pin not respected")
 	}
 }
+
 func TestUnsupportedSemanticsRejected(t *testing.T) {
 	e, key := setup(t)
 	for _, kind := range []string{"exception", "invented"} {
@@ -148,6 +154,7 @@ func TestUnsupportedSemanticsRejected(t *testing.T) {
 		t.Fatal("unsupported chain accepted")
 	}
 }
+
 func TestConditionMissingIsExplicit(t *testing.T) {
 	e, key := setup(t)
 	m := testutil.Source(t, "ctx_pl_elig")
@@ -165,6 +172,7 @@ func TestConditionMissingIsExplicit(t *testing.T) {
 		t.Fatal("missing condition ignored")
 	}
 }
+
 func BenchmarkRun(b *testing.B) {
 	e, _ := setup(b)
 	req := request("E1042", 5, 10)

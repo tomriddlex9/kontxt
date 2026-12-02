@@ -3,11 +3,6 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"contextstudio/orchestrator/internal/delivery"
-	"contextstudio/orchestrator/internal/engine"
-	"contextstudio/orchestrator/internal/gateway"
-	"contextstudio/orchestrator/internal/rules"
-	"contextstudio/orchestrator/internal/testutil"
 	"crypto/ed25519"
 	"encoding/json"
 	"io"
@@ -17,6 +12,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"contextstudio/orchestrator/internal/delivery"
+	"contextstudio/orchestrator/internal/engine"
+	"contextstudio/orchestrator/internal/gateway"
+	"contextstudio/orchestrator/internal/rules"
+	"contextstudio/orchestrator/internal/testutil"
 )
 
 func fixtureService(t *testing.T) (*Server, ed25519.PrivateKey) {
@@ -49,13 +50,16 @@ func fixtureService(t *testing.T) (*Server, ed25519.PrivateKey) {
 	server.Recorder = recorder
 	return server, key
 }
+
 func fixtureServer(t *testing.T) (http.Handler, ed25519.PrivateKey) {
 	server, key := fixtureService(t)
 	return server.Routes(), key
 }
+
 func accessToken(t *testing.T, key ed25519.PrivateKey) string {
 	return testutil.Token(t, key, "local-access", map[string]any{"iss": "context-studio", "aud": "context-runtime", "sub": "owner", "email": "owner@example.test", "employee_id": "E1042", "roles": []string{"context_owner"}, "domains": []string{"HR"}, "exp": time.Now().Add(time.Hour).Unix()})
 }
+
 func requestHTTP(h http.Handler, path, token string, body any) *httptest.ResponseRecorder {
 	raw, _ := json.Marshal(body)
 	r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
@@ -66,6 +70,7 @@ func requestHTTP(h http.Handler, path, token string, body any) *httptest.Respons
 	h.ServeHTTP(w, r)
 	return w
 }
+
 func TestRuntimeHTTPPackages(t *testing.T) {
 	h, key := fixtureServer(t)
 	token := accessToken(t, key)
@@ -86,6 +91,7 @@ func TestRuntimeHTTPPackages(t *testing.T) {
 		t.Fatal("anonymous call accepted")
 	}
 }
+
 func TestAskParsing(t *testing.T) {
 	h, key := fixtureServer(t)
 	w := requestHTTP(h, "/v1/ask", accessToken(t, key), AskRequest{Question: "Can Priya take 5 days leave from 14 Dec 2026 and then work from Dubai for 10 days?"})
@@ -98,6 +104,7 @@ func TestAskParsing(t *testing.T) {
 		t.Fatalf("question not parsed: %+v", pkg.Inputs)
 	}
 }
+
 func TestAllDemonstratedDestinationsRouteWFA(t *testing.T) {
 	h, key := fixtureServer(t)
 	for _, q := range []string{"Can Meera take 5 days leave from 14 Dec then work from London for 8 days?", "Can Priya take 5 days leave from 14 Dec and then work from Dubai for 10 days?", "Can Rahul take 5 days leave from 14 Dec then work from Paris for 10 days?", "Can Arjun take 5 days leave from 14 Dec then work from Singapore for 8 days?"} {
@@ -115,6 +122,7 @@ func TestAllDemonstratedDestinationsRouteWFA(t *testing.T) {
 		}
 	}
 }
+
 func TestMCPDiscoveryAndCall(t *testing.T) {
 	h, key := fixtureServer(t)
 	token := accessToken(t, key)

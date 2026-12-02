@@ -2,18 +2,19 @@ package httpapi
 
 import (
 	"bytes"
-	"contextstudio/orchestrator/internal/delivery"
-	"contextstudio/orchestrator/internal/engine"
-	"contextstudio/orchestrator/internal/gateway"
-	"contextstudio/orchestrator/internal/identity"
-	"contextstudio/orchestrator/internal/rules"
-	"contextstudio/orchestrator/internal/testutil"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
+
+	"contextstudio/orchestrator/internal/delivery"
+	"contextstudio/orchestrator/internal/engine"
+	"contextstudio/orchestrator/internal/gateway"
+	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/rules"
+	"contextstudio/orchestrator/internal/testutil"
 )
 
 func TestPublishedManifestSurvivesRuntimeRestart(t *testing.T) {
@@ -47,7 +48,11 @@ func TestPublishedManifestSurvivesRuntimeRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	restarted := build()
 	if err = RestoreManifests(restarted, store); err != nil {
 		t.Fatal(err)
@@ -63,13 +68,18 @@ func TestPublishedManifestSurvivesRuntimeRestart(t *testing.T) {
 		t.Fatal("restored clone not discoverable")
 	}
 }
+
 func TestFailedDurablePublicationNeverActivatesPlan(t *testing.T) {
 	server, key := fixtureService(t)
 	store, err := delivery.Open(t.TempDir(), bytes.Repeat([]byte{1}, 32), 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	server.Manifests = store
 	m := testutil.Source(t, "ctx_wfa")
 	m.ContextID = "ctx_unrecordable"

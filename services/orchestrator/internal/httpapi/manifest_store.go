@@ -18,6 +18,7 @@ func manifestStorageID(m manifest.Manifest) string {
 	sum := sha256.Sum256([]byte(m.ContextID + "@" + m.Version))
 	return "run_manifest_" + hex.EncodeToString(sum[:16])
 }
+
 func persistManifest(store *delivery.Store, m manifest.Manifest) error {
 	id := manifestStorageID(m)
 	if raw, err := store.Get(id); err == nil {
@@ -36,6 +37,7 @@ func persistManifest(store *delivery.Store, m manifest.Manifest) error {
 	}
 	return nil
 }
+
 func RestoreManifests(e *engine.Engine, store *delivery.Store) error {
 	ids, err := store.IDs()
 	if err != nil {

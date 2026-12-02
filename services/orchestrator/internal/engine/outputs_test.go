@@ -5,11 +5,12 @@ package engine_test
 import (
 	"bytes"
 	"context"
-	"contextstudio/orchestrator/internal/manifest"
-	"contextstudio/orchestrator/internal/testutil"
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"contextstudio/orchestrator/internal/manifest"
+	"contextstudio/orchestrator/internal/testutil"
 )
 
 func TestTypedOutputs(t *testing.T) {
@@ -69,6 +70,7 @@ func TestTypedOutputs(t *testing.T) {
 		})
 	}
 }
+
 func TestTypedOutputMissing(t *testing.T) {
 	e, key := setup(t)
 	m := testutil.Source(t, "ctx_pl_elig")
@@ -120,6 +122,7 @@ func TestAuthoredValueUnitSurvivesAllOutcomeStatuses(t *testing.T) {
 		})
 	}
 }
+
 func TestInvalidUnitsRejectedWithoutGuessing(t *testing.T) {
 	for _, unit := range []string{"<USD>", " USD", strings.Repeat("x", 33), "USD\n"} {
 		pub, key := testutil.Key(t)

@@ -3,16 +3,18 @@
 import hashlib
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.application.contexts import document, put_document
-from app.db import DocumentRecord, audit, now
+from app.db import ContextRecord, DocumentRecord, VersionRecord, audit, now
+from app.types import AddInbox, JsonObject
 
 
-def exception_id(context_id, employee_id, fact):
+def exception_id(context_id: str, employee_id: str, fact: str) -> str:
     return "exc_" + hashlib.sha256(f"{context_id}:{employee_id}:{fact}".encode()).hexdigest()[:20]
 
 
-def record_missing(db, context, version, package, run_id, employee_id, add_inbox, occurred_at=None):
+def record_missing(db: Session, context: ContextRecord, version: VersionRecord, package: JsonObject, run_id: str, employee_id: str, add_inbox: AddInbox, occurred_at: str | None = None) -> None:
     occurred_at = occurred_at or now()
     for missing in package["missing"]:
         key = exception_id(context.id, employee_id, missing["fact"])

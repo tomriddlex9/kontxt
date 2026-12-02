@@ -3,13 +3,14 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"contextstudio/orchestrator/internal/engine"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"contextstudio/orchestrator/internal/engine"
 )
 
 func getMachineRun(h http.Handler, path, token string) *httptest.ResponseRecorder {
@@ -19,6 +20,7 @@ func getMachineRun(h http.Handler, path, token string) *httptest.ResponseRecorde
 	h.ServeHTTP(w, r)
 	return w
 }
+
 func TestMachineFullRunProxyPreservesPackageAndCurrentGrantChecks(t *testing.T) {
 	s, key, g := machineService(t)
 	token := machineToken(t, key, g)
@@ -64,6 +66,7 @@ func TestMachineFullRunProxyPreservesPackageAndCurrentGrantChecks(t *testing.T) 
 		t.Fatal("revoked/human access reached upstream")
 	}
 }
+
 func TestMachineFullRunProxyDoesNotFollowRedirectsOrExposeForeignPackage(t *testing.T) {
 	s, key, g := machineService(t)
 	token := machineToken(t, key, g)

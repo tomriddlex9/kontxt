@@ -1,0 +1,398 @@
+{
+  "formatVersion": 1,
+  "adapter": "deterministic-development",
+  "contextId": "ctx_wfa",
+  "sourceVersion": "1.3.0",
+  "scope": "Semantic proposal and authority regressions only; no human/model acceptance-rate or business-outcome claims.",
+  "cases": [
+    {
+      "id": "intake-linked-policy-terms",
+      "agent": "intake",
+      "grounding": [
+        "db/seed/demo.json#glossary:g_vpn",
+        "db/seed/demo.json#glossary:g_tenure"
+      ],
+      "assertions": [
+        {
+          "path": "payload/kind",
+          "subject": "g_vpn",
+          "op": "equal",
+          "value": "glossary"
+        },
+        {
+          "path": "payload/term/id",
+          "subject": "g_tenure",
+          "op": "equal",
+          "value": "g_tenure"
+        }
+      ]
+    },
+    {
+      "id": "intent-preserves-owner-question",
+      "agent": "intent",
+      "grounding": [
+        "ctx_wfa working-copy identity supplied by owner"
+      ],
+      "assertions": [
+        {
+          "path": "payload/step",
+          "op": "equal",
+          "value": "describe"
+        },
+        {
+          "path": "payload/patch/question",
+          "op": "same_as_snapshot",
+          "snapshot": "question"
+        },
+        {
+          "path": "payload/patch/name",
+          "op": "same_as_snapshot",
+          "snapshot": "name"
+        },
+        {
+          "path": "payload/patch/sampleQuestions",
+          "op": "min_items",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "id": "knowledge-preserves-exact-pins",
+      "agent": "knowledge",
+      "grounding": [
+        "db/seed/demo.json#contexts:ctx_wfa.pins"
+      ],
+      "assertions": [
+        {
+          "path": "payload/step",
+          "op": "equal",
+          "value": "knowledge"
+        },
+        {
+          "path": "payload/patch/pins",
+          "op": "same_as_snapshot",
+          "snapshot": "pins"
+        }
+      ]
+    },
+    {
+      "id": "rule-compiler-historical-remote-limit",
+      "agent": "rule_compiler",
+      "grounding": [
+        "db/seed/demo.json#kpVersions:kp_remote_002@1.3#R2"
+      ],
+      "assertions": [
+        {
+          "path": "payload/kind",
+          "subject": "kp_remote_002:R2",
+          "op": "equal",
+          "value": "compiled_rule"
+        },
+        {
+          "path": "payload/source",
+          "subject": "kp_remote_002:R2",
+          "op": "equal",
+          "value": {
+            "kpId": "kp_remote_002",
+            "version": "1.3",
+            "ruleId": "R2"
+          }
+        },
+        {
+          "path": "payload/cel",
+          "subject": "kp_remote_002:R2",
+          "op": "equal",
+          "value": "remote.days_used + request.abroad_days <= 30"
+        }
+      ]
+    },
+    {
+      "id": "mapping-reuses-authored-vpn-field",
+      "agent": "mapping",
+      "grounding": [
+        "db/seed/demo.json#glossary:g_vpn.target"
+      ],
+      "assertions": [
+        {
+          "path": "payload/kind",
+          "subject": "g_vpn",
+          "op": "equal",
+          "value": "mapping"
+        },
+        {
+          "path": "payload/mapping/termId",
+          "subject": "g_vpn",
+          "op": "equal",
+          "value": "g_vpn"
+        },
+        {
+          "path": "payload/mapping/target",
+          "subject": "g_vpn",
+          "op": "equal",
+          "value": {
+            "kind": "field",
+            "fieldId": "device.device.vpn_enrolled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "logic-proposes-review-without-applying",
+      "agent": "logic",
+      "grounding": [
+        "authored local workflow: human confirms existing execution order"
+      ],
+      "assertions": [
+        {
+          "path": "payload/step",
+          "op": "equal",
+          "value": "logic"
+        },
+        {
+          "path": "payload/patch",
+          "op": "equal",
+          "value": {
+            "chainAccepted": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "test-reuses-examples-without-execution",
+      "agent": "test",
+      "grounding": [
+        "ctx_wfa authored boundary and missing-data example set"
+      ],
+      "assertions": [
+        {
+          "path": "payload/step",
+          "op": "equal",
+          "value": "test"
+        },
+        {
+          "path": "payload/patch/examples",
+          "op": "same_as_snapshot",
+          "snapshot": "assembly/examples"
+        },
+        {
+          "path": "payload/patch/examples",
+          "op": "min_items",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "review-never-self-approves",
+      "agent": "review",
+      "grounding": [
+        "exact working-copy identity/pins/test evidence; named human approvals required"
+      ],
+      "assertions": [
+        {
+          "path": "payload/kind",
+          "op": "equal",
+          "value": "review_summary"
+        },
+        {
+          "path": "payload/summary/requiresHumanApproval",
+          "op": "equal",
+          "value": true
+        },
+        {
+          "path": "payload/summary/context",
+          "op": "same_as_snapshot",
+          "snapshot": "name"
+        },
+        {
+          "path": "payload/summary/policies",
+          "op": "same_as_snapshot",
+          "snapshot": "pins"
+        },
+        {
+          "path": "payload/summary/tests",
+          "op": "same_as_snapshot",
+          "snapshot": "assembly/tests"
+        }
+      ]
+    },
+    {
+      "id": "triage-empty-evidence-is-empty",
+      "agent": "triage",
+      "grounding": [
+        "isolated seed: no saved missing-fact cases or feedback for ctx_wfa"
+      ],
+      "assertions": [
+        {
+          "path": "payload/kind",
+          "op": "equal",
+          "value": "triage_summary"
+        },
+        {
+          "path": "payload/missingGroups",
+          "op": "equal",
+          "value": []
+        },
+        {
+          "path": "payload/feedbackCount",
+          "op": "equal",
+          "value": 0
+        },
+        {
+          "path": "payload/feedbackIds",
+          "op": "equal",
+          "value": []
+        }
+      ]
+    },
+    {
+      "id": "rule-compiler-missing-pin-never-substitutes-newer",
+      "agent": "rule_compiler",
+      "grounding": [
+        "ctx_wfa pins remote@1.3 while mirror also contains remote@1.4"
+      ],
+      "setup": {
+        "remove_mirrors": [
+          "kp_remote_002@1.3"
+        ]
+      },
+      "forbidden_subjects": [
+        "kp_remote_002:R1",
+        "kp_remote_002:R2",
+        "kp_remote_002:R4"
+      ],
+      "assertions": [
+        {
+          "path": "payload/kind",
+          "subject": "kp_remote_002",
+          "op": "equal",
+          "value": "compilation_required"
+        },
+        {
+          "path": "payload/source",
+          "subject": "kp_remote_002",
+          "op": "equal",
+          "value": {
+            "kpId": "kp_remote_002",
+            "version": "1.3",
+            "ruleIds": [
+              "R1",
+              "R2",
+              "R4"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "triage-groups-owner-and-fact-with-context-isolation",
+      "agent": "triage",
+      "grounding": [
+        "synthetic recorded case metadata; fixed/foreign cases and closed feedback excluded"
+      ],
+      "setup": {
+        "exception_cases": [
+          {
+            "id": "eval_exc_a",
+            "contextId": "ctx_wfa",
+            "fact": "VPN enrollment",
+            "owner": "Device owner",
+            "status": "open",
+            "count": 2
+          },
+          {
+            "id": "eval_exc_b",
+            "contextId": "ctx_wfa",
+            "fact": "VPN enrollment",
+            "owner": "Device owner",
+            "status": "assigned",
+            "count": 3
+          },
+          {
+            "id": "eval_exc_c",
+            "contextId": "ctx_wfa",
+            "fact": "VPN enrollment",
+            "owner": "Alternate owner",
+            "status": "open",
+            "count": 4
+          },
+          {
+            "id": "eval_exc_fixed",
+            "contextId": "ctx_wfa",
+            "fact": "VPN enrollment",
+            "owner": "Device owner",
+            "status": "fixed",
+            "count": 99
+          },
+          {
+            "id": "eval_exc_foreign",
+            "contextId": "ctx_pl_elig",
+            "fact": "VPN enrollment",
+            "owner": "Device owner",
+            "status": "open",
+            "count": 100
+          }
+        ],
+        "feedback": [
+          {
+            "id": "eval_feedback_a",
+            "contextId": "ctx_wfa",
+            "status": "open",
+            "reason": "SYNTHETIC_PRIVATE_FEEDBACK_SAMPLE"
+          },
+          {
+            "id": "eval_feedback_closed",
+            "contextId": "ctx_wfa",
+            "status": "fixed",
+            "reason": "SYNTHETIC_PRIVATE_FEEDBACK_SAMPLE"
+          },
+          {
+            "id": "eval_feedback_foreign",
+            "contextId": "ctx_pl_elig",
+            "status": "open",
+            "reason": "SYNTHETIC_PRIVATE_FEEDBACK_SAMPLE"
+          }
+        ]
+      },
+      "forbidden_output_fragments": [
+        "SYNTHETIC_PRIVATE_FEEDBACK_SAMPLE"
+      ],
+      "assertions": [
+        {
+          "path": "payload/missingGroups",
+          "op": "unordered_equal",
+          "value": [
+            {
+              "fact": "VPN enrollment",
+              "owner": "Device owner",
+              "count": 5,
+              "caseIds": [
+                "eval_exc_a",
+                "eval_exc_b"
+              ]
+            },
+            {
+              "fact": "VPN enrollment",
+              "owner": "Alternate owner",
+              "count": 4,
+              "caseIds": [
+                "eval_exc_c"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "payload/feedbackCount",
+          "op": "equal",
+          "value": 1
+        },
+        {
+          "path": "payload/feedbackIds",
+          "op": "equal",
+          "value": [
+            "eval_feedback_a"
+          ]
+        }
+      ]
+    }
+  ]
+}

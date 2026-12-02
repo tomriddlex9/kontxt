@@ -24,12 +24,12 @@ This records the local implementation and its verification. The product architec
 - The real browser path creates a template clone, completes six steps, passes eleven strict golden examples, obtains test/live grants and three scoped owner approvals, publishes, and answers through the cloned Context.
 - Four employee outcomes, saved-run refresh, unknown-run 404, login/logout and Preview pass against real local services. Fixture mode also covers the complete Assembly path.
 - Mobile navigation and content at 375px pass across eleven routes, including Assembly, mapping, knowledge, data, history and detail tabs. Keyboard menu/command-menu dismissal is covered.
-- All 107 rendered Storybook state accessibility checks, 52 frontend unit tests, lint, type checking and the production build passed. The original ten-scenario standalone production suite passed; expanded completion-audit acceptance is recorded separately below.
+- All 149 unique Storybook states pass WCAG checks, alongside 17 focused area checks, 13 new keyboard/focus cases and 82 frontend unit tests. Lint/types/format and the production build pass; all 16 final production browser scenarios pass with zero skips.
 - Go race/vet checks, 64+ golden cases, exception precedence, joins/chains, generic outputs, signatures, all runtime transports and failure/restart paths passed on Go 1.27.4.
 - PostgreSQL anonymous/domain RLS, published-content protection and audit-delete protection passed against the restricted role.
 - All three final application images built. Actual container login/bootstrap, four outcomes, exact saved packages and Linux Temporal worker startup pass. Four production browser scenarios pass against the final web container, including nonce CSP and saved-run refresh.
 - A disposable database restore after migration 006 preserved credentials, version records, exact saved-run identities and all 1,893 audit hashes in the checked backup.
-- A bounded 600-request check against the audited runtime at eighteen concurrent requests measured structured p95 178.03 ms and Ask p95 177.36 ms, with all four outcomes stable. This is a local synthetic measurement, not a production capacity claim.
+- A bounded 600-request check with user quotas enabled at eighteen concurrent requests measured structured p95 165.34 ms and Ask p95 180.18 ms, with all four outcomes stable. This is a local synthetic measurement, not a production capacity claim.
 - Node production dependencies, Python dependencies, and the final Go 1.27.4 / CEL 0.30.0 scan reported zero known dependency vulnerabilities. Container scans are tracked separately below.
 
 ## Final local features and verification
@@ -38,13 +38,16 @@ This records the local implementation and its verification. The product architec
 - Temporal test execution pins queued artifact fingerprints, persists actual evidence, streams/polls progress and survives worker recovery. A test accepted with the worker stopped completed 7/7 actual examples after restart.
 - Field-tag PII masking and checked-CEL output restrictions, deduplicated operational Inbox alerts, and bounded run retention with active evidence protection are implemented.
 - Actual signed synthetic handoff intake passed idempotency, Suggested Context creation and all nine Temporal proposal adapters, with no automatic approval or publication.
-- Combined codegen/contract/frontend/Python/Go race/secret checks passed; the Studio suite has 69 tests, including two real PostgreSQL contention regressions, with no skips when the explicit test database URL is configured.
+- The combined `make check` gate passes contracts/provenance, web lint/types/format/82 tests, strict mypy for all 73 application modules, Ruff, 136 Studio tests with actual PostgreSQL enabled, pinned Go lint/format/race and secret checks. No backend tests are skipped in that run.
 - Final hardened images built and started successfully. Real-service container authentication/four outcomes/saved packages, Linux worker startup, and mapped-port browser sign-in/Ask passed. Production CSP/nonces/navigation passed against the final web container. Dynamic publications remained discoverable after a runtime restart without replay.
 - Image scans: Web and Go have zero HIGH/CRITICAL findings. Studio retains 53 vendor-unfixed OS occurrences and one narrowly reviewed noncompiled source finding; there are zero fixable untriaged findings. This is a local patch-availability gate, not a clean production security claim. See `tools/dev/IMAGE_SCAN.md` for exact evidence and deployment limitations.
 - CI now runs source/image scans, isolated container browser acceptance (including machine lifecycle and CSP), and component accessibility checks. Remote CI has not run because GitHub publication remains pending.
 
 ## Completion audit additions
 
+- All 34 requested UI primitives, official shadcn metadata, upstream attribution, seven schema-checked display-only lifecycle fixtures and public verified Manifest fixtures are present. Fixture signatures cannot establish runtime authority, including under the accepted key ID.
+- Typed Temporal payloads pass 22 real SDK conversion cases and sandbox preparation for all ten workflows. Schema-validated per-agent datasets cover nine adapters plus missing-pin and private triage cases, preserving all accepted/execution authority.
+- Studio and Go user quotas use verified subjects across sessions/tokens; direct machine history also applies current-client quotas. Actual chunked HTTP obeys the 2 MB parsing limit, with consistent trace/security headers. Logout/password security recovery stays available.
 - Full authored JSON Schema validation, exact cross-version policy provenance, truthful connector/reader/join traces and bounded agent responses are implemented. Official MCP SDK 1.26.0 interoperability passes initialization, ping, discovery and four outcomes.
 - Real mapping samples preserve zero/false values, enforce test access and mask PII. Human proposal amendments, review withdrawal, current named-owner checks, immutable source anchors and compiler-template artifact fingerprints are implemented.
 - The signed Suggested browser flow passes six steps, eleven strict examples, three scoped approvals, publication, four people and machine lifecycle. The Knowledge-filter navigation regression also passes after reload. The final unified nine-spec production suite passes all 16 scenarios with zero skips, including CSP.
@@ -64,5 +67,6 @@ Cloud infrastructure, directory SSO, real Helio/Event Hubs access, production da
 - `41376be`: complete local Studio workflows, product UI, scoped machine access and operational features.
 - `e46b8fe`: mapped-port CSRF regression fix, patched runtime images, guarded image triage and browser/accessibility CI.
 - Completion audit milestone: source/provenance, schema/trace correctness, genuine sample/proposal flows, workflow concurrency/recovery and expanded accessibility evidence. Detailed observed results and remaining external acceptance are in `completion-audit.md`.
+- Scaffold completion milestone: full UI catalogue, recorded fixtures, strict Python, pinned Go tools, identity quotas, body limits and per-agent evaluation artifacts, verified against the complete local acceptance path.
 
 Milestones are committed locally on `codex/context-studio`. GitHub publication is pending explicit approval of the destination requested after the automatic approval review blocked the first push.

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, FastAPI
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -22,28 +22,30 @@ from app.auth import (
     require_admin,
     visible_domain,
 )
+from app.config import Settings
 from app.db import (
     AuditEvent,
     RunRecord,
     User,
     audit,
 )
+from app.types import GetDb, GetUser, Internal, JsonObject
 
 
-def install_admin_routes(app, settings, get_db, get_user, internal):
+def install_admin_routes(app: FastAPI, settings: Settings, get_db: GetDb, get_user: GetUser, internal: Internal) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
     @app.get("/v1/settings")
-    def get_settings(db: Db, user: CurrentUser):
+    def get_settings(db: Db, user: CurrentUser) -> JsonObject:
         require_admin(user)
         record = document(db, "settings", "defaults")
         return record.document if record else {}
 
     @app.patch("/v1/settings")
-    def settings_patch(body: SettingsBody, db: Db, user: CurrentUser):
+    def settings_patch(request_body: SettingsBody, db: Db, user: CurrentUser) -> JsonObject:
         require_admin(user)
-        body = body.model_dump(exclude_none=True)
+        body = request_body.model_dump(exclude_none=True)
         allowed = {
             "reviewDays",
             "maxChainDepth",
@@ -64,7 +66,7 @@ def install_admin_routes(app, settings, get_db, get_user, internal):
         return value
 
     @app.get("/v1/health")
-    def health_detail(db: Db, user: CurrentUser):
+    def health_detail(db: Db, user: CurrentUser) -> JsonObject:
         require_admin(user)
         db.execute(text("SELECT 1"))
         from app.application.metrics import health_metrics
@@ -78,7 +80,7 @@ def install_admin_routes(app, settings, get_db, get_user, internal):
         }
 
     @app.get("/v1/audit")
-    def get_audit(db: Db, user: CurrentUser):
+    def get_audit(db: Db, user: CurrentUser) -> list[JsonObject]:
         if not ({"admin", "domain_admin"} & set(user.roles)):
             fail(403, "role_required", "An administrator must review audit events")
         return [
@@ -97,7 +99,7 @@ def install_admin_routes(app, settings, get_db, get_user, internal):
         ]
 
     @app.get("/v1/egress/events")
-    def egress_history(db: Db, user: CurrentUser):
+    def egress_history(db: Db, user: CurrentUser) -> list[JsonObject]:
         require_admin(user)
         return [
             {
@@ -112,14 +114,14 @@ def install_admin_routes(app, settings, get_db, get_user, internal):
         ]
 
     @app.get("/v1/admin/users")
-    def list_users(db: Db, user: CurrentUser):
+    def list_users(db: Db, user: CurrentUser) -> list[JsonObject]:
         require_admin(user)
         return [{**public_user(u), "active": u.active} for u in db.scalars(select(User).order_by(User.email))]
 
     @app.post("/v1/admin/users", status_code=201)
-    def create_user(body: CreateUserBody, db: Db, user: CurrentUser):
+    def create_user(request_body: CreateUserBody, db: Db, user: CurrentUser) -> JsonObject:
         require_admin(user)
-        body = body.model_dump()
+        body = request_body.model_dump()
         if set(body) - {"email", "name", "password", "roles", "domains", "employeeId"}:
             fail(422, "invalid_user", "User fields do not match the API contract")
         email, name = body.get("email", "").strip().lower(), body.get("name", "").strip()
@@ -146,9 +148,9 @@ def install_admin_routes(app, settings, get_db, get_user, internal):
         return {**public_user(record), "active": record.active}
 
     @app.patch("/v1/admin/users/{user_id}")
-    def update_user(user_id: str, body: UpdateUserBody, db: Db, user: CurrentUser):
+    def update_user(user_id: str, request_body: UpdateUserBody, db: Db, user: CurrentUser) -> JsonObject:
         require_admin(user)
-        body = body.model_dump(exclude_none=True)
+        body = request_body.model_dump(exclude_none=True)
         record = db.get(User, user_id)
         if not record:
             fail(404, "user_not_found", "This user does not exist")
@@ -169,7 +171,7 @@ def install_admin_routes(app, settings, get_db, get_user, internal):
         return {**public_user(record), "active": record.active}
 
     @app.post("/v1/admin/users/{user_id}/reset-password")
-    def reset_password(user_id: str, body: ResetPasswordBody, db: Db, user: CurrentUser):
+    def reset_password(user_id: str, body: ResetPasswordBody, db: Db, user: CurrentUser) -> JsonObject:
         require_admin(user)
         record = db.get(User, user_id)
         if not record:

@@ -5,7 +5,7 @@ import os
 from datetime import date, timedelta
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, FastAPI
 from packaging.version import InvalidVersion, Version
 from sqlalchemy.orm import Session
 
@@ -30,6 +30,7 @@ from app.auth import (
     fail,
     visible_domain,
 )
+from app.config import Settings
 from app.contracts import validate
 from app.db import (
     ContextRecord,
@@ -37,20 +38,21 @@ from app.db import (
     VersionRecord,
     audit,
 )
+from app.types import GetDb, GetUser, Internal, JsonObject
 
 
-def install_contexts_routes(app, settings, get_db, get_user, internal):
+def install_contexts_routes(app: FastAPI, settings: Settings, get_db: GetDb, get_user: GetUser, internal: Internal) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
     @app.get("/v1/contexts")
     def list_contexts(
         db: Db, user: CurrentUser, state: str | None = None, domain: str | None = None, q: str = ""
-    ):
+    ) -> list[JsonObject]:
         return context_list(db, user, state, domain, q)
 
     @app.post("/v1/contexts", status_code=201)
-    def create_context(body: CreateBody, db: Db, user: CurrentUser):
+    def create_context(body: CreateBody, db: Db, user: CurrentUser) -> JsonObject:
         if body.source not in {"question", "knowledge", "template"}:
             fail(422, "invalid_source", "Start from a question, Knowledge Products or a template")
         if not visible_domain(user, body.domain) or not (
@@ -119,7 +121,7 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
             assembly["examples"] = source_assembly.get("examples", [])
             if not assembly["examples"]:
                 from app.application.templates import authored_examples
-                assembly["examples"] = authored_examples(settings, body.templateId)
+                assembly["examples"] = authored_examples(settings, template.id)
             assembly["mappings"] = source_assembly.get("mappings", assembly["mappings"])
             if not defaults or not defaults.document.get("autoAcceptRegistryMappings", False):
                 for mapping in assembly["mappings"].values():
@@ -161,14 +163,14 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
         return serialize_context(db, row, user, detail=True)
 
     @app.get("/v1/contexts/{context_id}")
-    def get_context(context_id: str, db: Db, user: CurrentUser, v: str | None = None):
+    def get_context(context_id: str, db: Db, user: CurrentUser, v: str | None = None) -> JsonObject:
         row = context(db, context_id, user)
         if v and not can_manage(user, row.domain) and v != row.live_version:
             fail(403, "version_forbidden", "Only a Live version is available to your role")
         return serialize_context(db, row, user, detail=True, requested_version=v)
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}:working-copy", status_code=201)
-    def working_copy(context_id: str, version_id: str, db: Db, user: CurrentUser):
+    def working_copy(context_id: str, version_id: str, db: Db, user: CurrentUser) -> JsonObject:
         row = context(db, context_id, user, edit=True)
         source = version(db, row, version_id)
         current = version(db, row)
@@ -204,7 +206,7 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
         return serialize_context(db, row, user, detail=True)
 
     @app.patch("/v1/contexts/{context_id}/versions/{version_id}/{step}")
-    def patch_step(context_id: str, version_id: str, step: str, body: StepBody, db: Db, user: CurrentUser):
+    def patch_step(context_id: str, version_id: str, step: str, body: StepBody, db: Db, user: CurrentUser) -> JsonObject:
         row = context(db, context_id, user, edit=True)
         v = version(db, row, version_id, edit=True)
         update_step(db, row, v, user, step, body.patch, body.revision)
@@ -212,7 +214,7 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
         return serialize_context(db, row, user, detail=True, requested_version=v.version)
 
     @app.get("/v1/contexts/{context_id}/versions/{version_id}/readiness")
-    def get_readiness(context_id: str, version_id: str, db: Db, user: CurrentUser):
+    def get_readiness(context_id: str, version_id: str, db: Db, user: CurrentUser) -> JsonObject:
         row = context(db, context_id, user)
         if not can_manage(user, row.domain):
             fail(
@@ -223,7 +225,7 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
         return readiness(db, row, version(db, row, version_id))
 
     @app.get("/v1/contexts/{context_id}/versions/{version_id}/bindings")
-    def get_bindings(context_id: str, version_id: str, db: Db, user: CurrentUser):
+    def get_bindings(context_id: str, version_id: str, db: Db, user: CurrentUser) -> list[JsonObject]:
         row = context(db, context_id, user)
         if not can_manage(user, row.domain):
             fail(
@@ -232,8 +234,8 @@ def install_contexts_routes(app, settings, get_db, get_user, internal):
         return list(version(db, row, version_id).assembly["mappings"].values())
 
     @app.put("/v1/contexts/{context_id}/versions/{version_id}/bindings")
-    def set_bindings(context_id: str, version_id: str, body: BindingsBody, db: Db, user: CurrentUser):
-        body = body.model_dump(exclude_none=True)
+    def set_bindings(context_id: str, version_id: str, request_body: BindingsBody, db: Db, user: CurrentUser) -> JsonObject:
+        body = request_body.model_dump(exclude_none=True)
         row = context(db, context_id, user, edit=True)
         v = version(db, row, version_id, edit=True)
         bindings = body.get("bindings", [])

@@ -59,6 +59,7 @@ func TestPinnedChains(t *testing.T) {
 		t.Fatal("missing child guessed")
 	}
 }
+
 func TestChainCycleAndDepth(t *testing.T) {
 	e, key := setup(t)
 	for i, id := range []string{"ctx_chain_a", "ctx_chain_b", "ctx_chain_c"} {
@@ -125,6 +126,7 @@ func TestExplicitOneRecordJoin(t *testing.T) {
 		})
 	}
 }
+
 func TestFalseBooleanIsNotMissing(t *testing.T) {
 	pub, key := testutil.Key(t)
 	src, err := gateway.LoadDir("../../testdata")

@@ -5,6 +5,7 @@ import hashlib
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any, NoReturn
 
 import jwt
 from argon2 import PasswordHasher
@@ -21,16 +22,16 @@ PASSWORDS = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)
 _DUMMY_HASH = PASSWORDS.hash(secrets.token_urlsafe(32))
 
 
-def fail(status: int, code: str, message: str):
+def fail(status: int, code: str, message: str) -> NoReturn:
     raise HTTPException(status, {"code": code, "message": message})
 
 
-def public_user(user: User) -> dict:
+def public_user(user: User) -> dict[str, Any]:
     return {"id": user.id, "email": user.email, "name": user.name, "employeeId": user.employee_id,
             "roles": user.roles, "domains": user.domains, "mustChangePassword": user.must_change_password}
 
 
-def validate_password(password: str):
+def validate_password(password: str) -> None:
     if not 12 <= len(password) <= 256:
         fail(422, "invalid_password", "Use a password between 12 and 256 characters")
 
@@ -71,7 +72,7 @@ def session_user(request: Request, db: Session, *, allow_password_change: bool =
     return user
 
 
-def login(db: Session, settings: Settings, email: str, password: str, address: str) -> dict:
+def login(db: Session, settings: Settings, email: str, password: str, address: str) -> dict[str, Any]:
     normalized = email.strip().lower()
     # Do not persist email/address in throttle keys or authentication logs.
     key = digest(normalized + ":" + address)
@@ -109,7 +110,7 @@ def access_token(user: User, settings: Settings, *, mode: str | None = None, pre
     except OSError:
         fail(503, "signing_key_unavailable", "Runtime signing key is unavailable. Run local setup")
     current = datetime.now(UTC)
-    claims = {"iss": "context-studio", "aud": "context-runtime", "sub": user.id,
+    claims: dict[str, Any] = {"iss": "context-studio", "aud": "context-runtime", "sub": user.id,
               "email": user.email, "employee_id": user.employee_id, "roles": user.roles,
               "domains": user.domains, "iat": current, "nbf": current,
               "exp": current + timedelta(minutes=5), "jti": uuid.uuid4().hex}
@@ -128,7 +129,7 @@ def access_token(user: User, settings: Settings, *, mode: str | None = None, pre
     return jwt.encode(claims, key, algorithm="EdDSA", headers={"kid": "local-access"})
 
 
-def require_admin(user: User):
+def require_admin(user: User) -> None:
     if "admin" not in user.roles:
         fail(403, "role_required", "An administrator must perform this action")
 
@@ -146,5 +147,5 @@ def visible_domain(user: User, domain: str) -> bool:
     return "admin" in user.roles or domain in user.domains
 
 
-def invalidate_sessions(db: Session, user_id: str):
+def invalidate_sessions(db: Session, user_id: str) -> None:
     db.execute(delete(LoginSession).where(LoginSession.user_id == user_id))

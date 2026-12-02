@@ -4,18 +4,21 @@ from datetime import date
 
 import httpx
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
 from app.application.contexts import context, docs, document, terms_for, version
 from app.auth import fail, visible_domain
+from app.config import Settings
 from app.contracts import validate
-from app.db import audit
+from app.db import User, audit
+from app.types import JsonObject
 
 
-def question_value(kind, value):
+def question_value(kind: str, value: object) -> None:
     valid = (isinstance(value, bool) if kind == "bool" else
              isinstance(value, (int, float)) and not isinstance(value, bool) if kind == "number" else
              isinstance(value, str))
-    if kind == "date" and valid:
+    if kind == "date" and isinstance(value, str):
         try:
             date.fromisoformat(value)
         except ValueError:
@@ -24,7 +27,7 @@ def question_value(kind, value):
         fail(422, "sample_input_type", "Provide a sample question value with the glossary term's declared type")
 
 
-def sample_mapping(db, settings, actor, context_id, version_id, term_id, body):
+def sample_mapping(db: Session, settings: Settings, actor: User, context_id: str, version_id: str, term_id: str, body: JsonObject) -> JsonObject:
     body = validate("MappingSampleRequest", body)
     row = context(db, context_id, actor, edit=True)
     candidate = version(db, row, version_id)

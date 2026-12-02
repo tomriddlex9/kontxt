@@ -58,7 +58,6 @@ func TestStudioRPCFacadeForwardsSessionAndCanonicalDocuments(t *testing.T) {
 						if request.URL.Query().Get("q") != "leave abroad" {
 							t.Error("search filter changed in bridge")
 						}
-						body = []map[string]any{seed.Contexts[0]}
 						copy := map[string]any{}
 						for k, v := range detail {
 							if k != "assembly" && k != "versions" {
@@ -139,6 +138,7 @@ func TestStudioRPCFacadeForwardsSessionAndCanonicalDocuments(t *testing.T) {
 		})
 	}
 }
+
 func TestStudioBridgeFailsClosedOnUnknownContractFields(t *testing.T) {
 	if _, err := canonicalDocument([]byte(`{"ready":true,"blockers":[],"invented":true}`), &contracts.Readiness{}); connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatal("unknown upstream fields escaped generated contract")

@@ -2,20 +2,23 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+
 	contracts "contextstudio/contracts"
 	"contextstudio/orchestrator/internal/gateway"
 	"contextstudio/orchestrator/internal/identity"
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/policy"
-	"encoding/json"
-	"errors"
 	"go.opentelemetry.io/otel"
-	"regexp"
 )
 
-var ErrSampleInput = errors.New("Mapping sample requires a normalized binding, real editor and explicit test field access")
-var sampleField = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-var sampleDerived = regexp.MustCompile(`^(days_since|working_days_until)\(([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)\)$`)
+var (
+	ErrSampleInput = errors.New("mapping sample requires a normalized binding, real editor and explicit test field access")
+	sampleField    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	sampleDerived  = regexp.MustCompile(`^(days_since|working_days_until)\(([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)\)$`)
+)
 
 // SampleBinding is a control-plane test-data read, not a policy execution. It
 // shares the gateway and binder, without manufacturing a Manifest or outcome.

@@ -1,11 +1,6 @@
 package engine
 
 import (
-	"contextstudio/orchestrator/internal/gateway"
-	"contextstudio/orchestrator/internal/identity"
-	"contextstudio/orchestrator/internal/inputschema"
-	"contextstudio/orchestrator/internal/manifest"
-	"contextstudio/orchestrator/internal/rules"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
@@ -15,9 +10,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"contextstudio/orchestrator/internal/gateway"
+	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/inputschema"
+	"contextstudio/orchestrator/internal/manifest"
+	"contextstudio/orchestrator/internal/rules"
 )
 
-var ErrSensitiveOutput = errors.New("Output expressions cannot expose sensitive facts; choose a non-sensitive output")
+const SensitiveOutputMessage = "Output expressions cannot expose sensitive facts; choose a non-sensitive output"
+
+var ErrSensitiveOutput = errors.New("output expressions cannot expose sensitive facts; choose a non-sensitive output")
 
 type Plan struct {
 	inputs     *inputschema.Validator
@@ -137,6 +140,7 @@ func (e *Engine) LoadDurable(m manifest.Manifest, persist func(manifest.Manifest
 	e.plans[m.ContextID][m.Version] = p
 	return nil
 }
+
 func permitted(m manifest.Manifest, p identity.Principal) bool {
 	domain := false
 	for _, d := range m.Governance.Domains {
@@ -149,6 +153,7 @@ func permitted(m manifest.Manifest, p identity.Principal) bool {
 	}
 	return domain && p.HasRole(m.Governance.Callers...)
 }
+
 func versionLess(a, b string) bool {
 	aa := strings.Split(strings.SplitN(a, "-", 2)[0], ".")
 	bb := strings.Split(strings.SplitN(b, "-", 2)[0], ".")
@@ -161,6 +166,7 @@ func versionLess(a, b string) bool {
 	}
 	return false
 }
+
 func (e *Engine) Contexts(p identity.Principal) []manifest.Manifest {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -182,6 +188,7 @@ func (e *Engine) Contexts(p identity.Principal) []manifest.Manifest {
 	sort.Slice(out, func(i, j int) bool { return out[i].ContextID < out[j].ContextID })
 	return out
 }
+
 func (e *Engine) resolve(id string, req Request, p identity.Principal) (*Plan, error) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -218,6 +225,7 @@ func (e *Engine) resolve(id string, req Request, p identity.Principal) (*Plan, e
 	}
 	return best, nil
 }
+
 func (e *Engine) validateGraph(candidate *Plan) error {
 	graph := map[string]*Plan{}
 	for _, versions := range e.plans {
@@ -229,10 +237,10 @@ func (e *Engine) validateGraph(candidate *Plan) error {
 	var visit func(string, int, map[string]bool) error
 	visit = func(key string, depth int, path map[string]bool) error {
 		if depth > 2 {
-			return errors.New("Context chain depth exceeds 2")
+			return errors.New("context chain depth exceeds 2")
 		}
 		if path[key] {
-			return errors.New("Context chain cycle")
+			return errors.New("context chain cycle")
 		}
 		p := graph[key]
 		if p == nil {

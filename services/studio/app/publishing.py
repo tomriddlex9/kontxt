@@ -11,9 +11,11 @@ import json
 import os
 import re
 from datetime import date
+from typing import Any, cast
 
 import httpx
 import jwt
+from sqlalchemy.orm import Session
 
 from app.application.contexts import document, valid_callers
 from app.application.knowledge import anchored_payload
@@ -28,17 +30,17 @@ TERM_VARS = {"g_tenure": "employee.service_days", "g_emptype": "employee.employm
              "g_cert": "leave.certificate_url"}
 
 
-def load_template(template_id):
+def load_template(template_id: str) -> dict[str, Any]:
     if template_id not in {"ctx_wfa", "ctx_pl_elig"}:
         fail(422, "compiler_inputs_required", "Supply reviewed CEL rules, typed input schema and fact bindings before running this Context")
     template_path = project_path(os.environ.get("MANIFEST_TEMPLATE_DIR", ROOT / "services/orchestrator/manifests"))
     try:
-        return json.loads((template_path / f"{template_id}.source.json").read_text())
+        return cast(dict[str, Any], json.loads((template_path / f"{template_id}.source.json").read_text()))
     except (OSError, ValueError):
         fail(503, "compiler_template_unavailable", "The runtime compiler template is unavailable")
 
 
-def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, execution_version: str | None = None) -> dict:
+def compile_manifest(db: Session, v: VersionRecord, settings: Settings, status: str, execution_version: str | None = None) -> dict[str, Any]:
     steps = v.assembly.get("steps", {})
     value = v.document
     template_id = steps.get("describe", {}).get("templateId", v.context_id)
@@ -81,10 +83,10 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
         pair = snapshots.get(original["kp"])
         if not pair:
             fail(422, "template_pin_required", "This executable template requires all of its original policy pins")
-        pin, snapshot, _ = pair
+        pin, source_snapshot, _ = pair
         rule = copy.deepcopy(original)
         source_rule_id = original.get("source_rule_id") or original["id"].removeprefix("remote_").removeprefix("device_")
-        source = next((r for r in snapshot["rules"] if r["id"] == source_rule_id), None)
+        source = next((r for r in source_snapshot["rules"] if r["id"] == source_rule_id), None)
         if not source:
             fail(422, "source_rule_missing", "Every executable rule must reference a rule in its original policy payload")
         rule["source_rule_id"] = source_rule_id
@@ -164,7 +166,7 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
             fail(422, "chain_unavailable", "A chained Context must reference an exact published Manifest")
         if max_depth < 2 and child.manifest.get("chains"):
             fail(422, "chain_depth_exceeded", "This chain exceeds the configured maximum depth")
-    needed_fields = {}
+    needed_fields: dict[str, set[str]] = {}
     for binding in manifest["bindings"]:
         if binding["source"] == "question":
             continue
@@ -184,13 +186,15 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
             needed_fields.setdefault(source, set()).add(field)
     grants = v.assembly.get("accessGrants", {})
     allowed = []
-    pii_fields = {}
+    pii_fields: dict[tuple[str, str | None], bool] = {}
     for source, fields in needed_fields.items():
         product_id = "dp_" + source
         if product_id not in value["dataProducts"]:
             fail(422, "data_product_not_selected", "Every source read must be selected in this Context's data products")
         product = document(db, "dataProducts", product_id)
-        access = product.document.get("access") if product else None
+        if not product:
+            fail(422, "catalog_product_missing", "A selected data product is missing from the approved catalog")
+        access = product.document.get("access")
         scope_grant = grants.get(product_id, {})
         permitted = access == "granted" or scope_grant.get(status) == "granted" or (
             status == "test" and (access == "test" or scope_grant.get("test") == "granted")
@@ -222,16 +226,16 @@ def compile_manifest(db, v: VersionRecord, settings: Settings, status: str, exec
     manifest["manifest_hash"] = "sha256:" + digest
     key_path = project_path(os.environ.get("MANIFEST_PRIVATE_KEY_PATH", ROOT / ".local/keys/manifest-private.pem"))
     try:
-        key = key_path.read_bytes()
+        signing_key = key_path.read_bytes()
     except OSError:
         fail(503, "signing_key_unavailable", "Manifest signing key is unavailable. Run local setup")
     manifest["signature"] = jwt.encode({"context_id": v.context_id, "version": signed_version,
-                                        "manifest_hash": manifest["manifest_hash"]}, key,
+                                        "manifest_hash": manifest["manifest_hash"]}, signing_key,
                                        algorithm="EdDSA", headers={"kid": "local-manifest"})
     return validate("Manifest", manifest)
 
 
-def register_manifest(manifest: dict, settings: Settings):
+def register_manifest(manifest: dict[str, Any], settings: Settings) -> None:
     from opentelemetry.propagate import inject
     if not settings.internal_service_token:
         fail(503, "service_token_missing", "Configure the internal service token before running or publishing Contexts")

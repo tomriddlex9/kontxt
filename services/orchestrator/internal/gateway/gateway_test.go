@@ -2,11 +2,12 @@ package gateway
 
 import (
 	"context"
-	"contextstudio/orchestrator/internal/identity"
-	"contextstudio/orchestrator/internal/policy"
 	"errors"
 	"testing"
 	"time"
+
+	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/policy"
 )
 
 type testSource struct {
@@ -22,6 +23,7 @@ func (s *testSource) Fetch(ctx context.Context, id string) (map[string]any, erro
 	}
 	return map[string]any{"employment_type": "Full-time", "email": "private@example.test"}, nil
 }
+
 func TestCacheScopeAndAuthorization(t *testing.T) {
 	src := &testSource{}
 	g := New(time.Second, time.Minute, src)
@@ -60,6 +62,7 @@ func TestCacheScopeAndAuthorization(t *testing.T) {
 		t.Fatal("cross-principal cache reused")
 	}
 }
+
 func TestGatewayMissingAndCancellation(t *testing.T) {
 	src := &MemorySource{id: "hris", rows: map[string]map[string]any{}}
 	g := New(time.Second, time.Minute, src)
@@ -146,6 +149,7 @@ func (s blockedSource) Fetch(context.Context, string) (map[string]any, error) {
 	<-s.release
 	return map[string]any{"employment_type": "Full-time"}, nil
 }
+
 func TestConnectorIgnoringCancellationCannotHoldResponse(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)

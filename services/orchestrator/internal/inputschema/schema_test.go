@@ -19,6 +19,7 @@ func document(t *testing.T, raw string) map[string]any {
 	}
 	return d
 }
+
 func TestDraft202012ConstraintsAndLocalDefinitions(t *testing.T) {
 	schema := document(t, `{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","$defs":{"code":{"type":"string","pattern":"^[A-Z]+$","minLength":2,"maxLength":4}},"properties":{"code":{"$ref":"#/$defs/code"},"city":{"enum":["Dubai","London"]},"kind":{"const":"leave"},"n":{"type":"integer","exclusiveMinimum":0,"exclusiveMaximum":10,"multipleOf":2},"days":{"type":"array","minItems":1,"maxItems":2,"uniqueItems":true,"items":{"type":"integer"}},"at":{"type":"string","format":"date"},"detail":{"type":["object","null"],"properties":{"approved":{"type":"boolean"}},"required":["approved"],"additionalProperties":false}},"required":["code","city","kind","n","days","at","detail"],"additionalProperties":false}`)
 	v, err := Compile(schema)
@@ -54,6 +55,7 @@ func TestDraft202012ConstraintsAndLocalDefinitions(t *testing.T) {
 		t.Fatal("required ignored")
 	}
 }
+
 func TestCombinatorsAndUnevaluatedConstraints(t *testing.T) {
 	v, err := Compile(document(t, `{"type":"object","$defs":{"choice":{"oneOf":[{"type":"string","const":"paid"},{"type":"integer","minimum":1}]}},"properties":{"choice":{"$ref":"#/$defs/choice"},"tags":{"type":"array","prefixItems":[{"const":"first"}],"items":{"type":"integer"},"contains":{"const":2},"minContains":1}},"required":["choice","tags"],"unevaluatedProperties":false}`))
 	if err != nil {
@@ -77,13 +79,14 @@ func (s spyTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	s.calls.Add(1)
 	return nil, errors.New("network must not be used")
 }
+
 func TestMalformedDraftAndExternalResourcesFailBeforeActivation(t *testing.T) {
 	prior := http.DefaultTransport
 	var calls atomic.Int32
 	http.DefaultTransport = spyTransport{&calls}
 	defer func() { http.DefaultTransport = prior }()
 	local := filepath.Join(t.TempDir(), "schema.json")
-	if err := os.WriteFile(local, []byte(`{"type":"object"}`), 0600); err != nil {
+	if err := os.WriteFile(local, []byte(`{"type":"object"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	schemas := []string{`{"$schema":"https://example.invalid/draft/2099/schema"}`, `{"$schema":"http://json-schema.org/draft-07/schema#"}`, `{"type":"not-a-json-type"}`, `{"type":"string","pattern":"["}`, `{"type":"object","required":true}`, `{"type":"string","minLength":-1}`, `{"type":"number","minimum":"zero"}`, `{"$ref":"http://169.254.169.254/latest/meta-data/"}`, `{"$ref":"https://example.invalid/schema.json"}`, `{"$ref":"other.schema.json"}`, `{"$ref":"file://` + local + `"}`, `{"$defs":{"node":{"$ref":"http://127.0.0.1:9/private"}},"$ref":"#/$defs/node"}`}

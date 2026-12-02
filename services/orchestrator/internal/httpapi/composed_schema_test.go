@@ -1,18 +1,19 @@
 package httpapi
 
 import (
-	"connectrpc.com/connect"
 	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
 	contextv1 "contextstudio/contracts/rpc/contextstudio/v1"
 	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/policy"
 	"contextstudio/orchestrator/internal/testutil"
-	"encoding/json"
 	"google.golang.org/protobuf/types/known/structpb"
-	"testing"
-	"time"
 )
 
 func TestRootRefsAndAllOfChildProjectionAcrossTransportsAndMCPMetadata(t *testing.T) {

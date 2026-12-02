@@ -10,4 +10,13 @@ for collection, model in [('contexts','Context'),('kps','Kp'),('dataProducts','D
     validator = Draft202012Validator({**schema, '$ref': '#/$defs/'+model})
     for value in seed[collection]:
         validator.validate(value)
+lifecycle = json.loads((root/'db/seed/lifecycle.json').read_text())
+context_validator = Draft202012Validator({**schema, '$ref': '#/$defs/Context'})
+assert {item['state'] for item in lifecycle['contexts']} == set(schema['$defs']['ContextState']['enum'])
+assert len(lifecycle['contexts']) == len(schema['$defs']['ContextState']['enum'])
+for value in lifecycle['contexts']:
+    context_validator.validate(value)
+    assert value['id'].startswith('fixture_lifecycle_') and not value['callers']
+    assert value['examples'] == {'pass': 0, 'total': 0}
+assert not ({item['id'] for item in lifecycle['contexts']} & {item['id'] for item in seed['contexts']})
 print('Canonical schemas and all seed fixtures are valid.')

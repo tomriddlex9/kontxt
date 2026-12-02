@@ -1,8 +1,9 @@
 """Persisted, authenticated Studio API. Rules execute exclusively in the Go runtime."""
 
+from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, FastAPI, Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -18,19 +19,22 @@ from app.auth import (
     session_user,
     verify_password,
 )
+from app.config import Settings
 from app.db import (
     LoginSession,
     User,
     audit,
 )
+from app.types import GetDb, GetUser, Internal, JsonObject
 
 
-def install_auth_routes(app, settings, get_db, get_user, internal):
+def install_auth_routes(app: FastAPI, settings: Settings, get_db: GetDb, get_user: GetUser, internal: Internal,
+                        verified_session: Callable[[Request, Session, bool], User]) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
     @app.post("/v1/auth/preview")
-    def preview(body: dict, db: Db, user: CurrentUser):
+    def preview(body: JsonObject, db: Db, user: CurrentUser) -> JsonObject:
         from app.contracts import validate
         validate("PreviewRequest", body)
         if not {"admin", "domain_admin", "context_owner", "reviewer"} & set(user.roles):
@@ -45,28 +49,30 @@ def install_auth_routes(app, settings, get_db, get_user, internal):
         return {"access_token": token}
 
     @app.post("/v1/auth/login")
-    def sign_in(body: LoginBody, request: Request, db: Db):
+    def sign_in(body: LoginBody, request: Request, db: Db) -> JsonObject:
         return login(
             db, settings, body.email, body.password, request.client.host if request.client else "unknown"
         )
 
     @app.get("/v1/auth/me")
-    def me(request: Request, db: Db):
-        user = session_user(request, db, allow_password_change=True)
+    def me(request: Request, db: Db) -> JsonObject:
+        user = verified_session(request, db, True)
         return {
             "user": public_user(user),
             "access_token": None if user.must_change_password else access_token(user, settings),
         }
 
     @app.post("/v1/auth/logout")
-    def logout(request: Request, db: Db):
+    def logout(request: Request, db: Db) -> JsonObject:
+        # Security operations remain available after quota exhaustion so a
+        # verified person can revoke a session or change credentials promptly.
         user = session_user(request, db, allow_password_change=True)
         db.execute(delete(LoginSession).where(LoginSession.token_hash == digest(bearer(request))))
         audit(db, user.id, "auth.logout", user.id, "")
         return {"ok": True}
 
     @app.post("/v1/auth/change-password")
-    def change_password(body: PasswordBody, request: Request, db: Db):
+    def change_password(body: PasswordBody, request: Request, db: Db) -> JsonObject:
         user = session_user(request, db, allow_password_change=True)
         if not verify_password(body.currentPassword, user.password_hash):
             fail(401, "invalid_credentials", "The current password is incorrect")

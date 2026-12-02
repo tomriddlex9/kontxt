@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	contracts "contextstudio/contracts"
@@ -27,18 +28,28 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
-type principalKey struct{}
-type Server struct {
-	Principals    *principals.Registry
-	Manifests     *delivery.Store
-	StudioURL     string
-	StudioClient  *http.Client
-	Retirements   *delivery.Store
-	E             *engine.Engine
-	Log           *slog.Logger
-	AccessKey     ed25519.PublicKey
-	InternalToken string
-	Recorder      *Recorder
+type (
+	principalKey struct{}
+	Server       struct {
+		HumanLimit    *HumanLimiter
+		humanOnce     sync.Once
+		Principals    *principals.Registry
+		Manifests     *delivery.Store
+		StudioURL     string
+		StudioClient  *http.Client
+		Retirements   *delivery.Store
+		E             *engine.Engine
+		Log           *slog.Logger
+		AccessKey     ed25519.PublicKey
+		InternalToken string
+		Recorder      *Recorder
+	}
+)
+
+func closeUpstreamBody(body io.Closer, log *slog.Logger) {
+	if err := body.Close(); err != nil && log != nil {
+		log.Warn("upstream_body_close_failed")
+	}
 }
 
 func (s *Server) Routes() http.Handler {
@@ -77,12 +88,13 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /mcp", s.auth(http.HandlerFunc(s.mcp)))
 	mux.Handle("GET /mcp", s.auth(http.HandlerFunc(s.mcpNoStream)))
 	mux.Handle("DELETE /mcp", s.auth(http.HandlerFunc(s.mcpNoStream)))
-	return s.secure(mux)
+	return s.secure(canonicalMux(mux))
 }
+
 func (s *Server) authenticate(header string) (identity.Principal, error) {
 	token, ok := strings.CutPrefix(header, "Bearer ")
 	if !ok {
-		return identity.Principal{}, errors.New("Sign in before running a Context")
+		return identity.Principal{}, errors.New("sign in before running a Context")
 	}
 	p, err := identity.VerifyAccess(token, s.AccessKey, time.Now())
 	if err != nil {
@@ -94,8 +106,17 @@ func (s *Server) authenticate(header string) (identity.Principal, error) {
 		}
 		return s.Principals.Authenticate(p)
 	}
+	s.humanOnce.Do(func() {
+		if s.HumanLimit == nil {
+			s.HumanLimit, _ = NewHumanLimiter(100, 200)
+		}
+	})
+	if !s.HumanLimit.allow(p.Subject) {
+		return identity.Principal{}, ErrHumanRateLimited
+	}
 	return p, nil
 }
+
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.authenticate(r.Header.Get("Authorization"))
@@ -103,9 +124,9 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			switch {
 			case errors.Is(err, principals.ErrUnavailable):
 				fail(w, 503, "principal_registry_unavailable", "Machine access is synchronizing; retry shortly", "")
-			case errors.Is(err, principals.ErrRateLimited):
+			case errors.Is(err, principals.ErrRateLimited), errors.Is(err, ErrHumanRateLimited):
 				w.Header().Set("Retry-After", "1")
-				fail(w, 429, "rate_limited", "This client has reached its rate limit; retry shortly", "")
+				fail(w, 429, "rate_limited", "This identity has reached its runtime request limit; retry shortly", "")
 			case errors.Is(err, principals.ErrDenied):
 				fail(w, 403, "principal_forbidden", "This app or agent does not have an active matching grant", "")
 			default:
@@ -116,10 +137,12 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	})
 }
+
 func principal(r *http.Request) identity.Principal {
 	p, _ := r.Context().Value(principalKey{}).(identity.Principal)
 	return p
 }
+
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
 	d.DisallowUnknownFields()
@@ -131,6 +154,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	}
 	return nil
 }
+
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	type item struct {
 		ID      string `json:"id"`
@@ -143,6 +167,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, out)
 }
+
 func (s *Server) loadManifest(w http.ResponseWriter, r *http.Request) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || s.InternalToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(s.InternalToken)) != 1 {
@@ -160,7 +185,7 @@ func (s *Server) loadManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.E.LoadDurable(m, func(candidate manifest.Manifest) error { return persistManifest(s.Manifests, candidate) }); err != nil {
 		if errors.Is(err, engine.ErrSensitiveOutput) {
-			fail(w, 422, "sensitive_output_restricted", engine.ErrSensitiveOutput.Error(), "")
+			fail(w, 422, "sensitive_output_restricted", engine.SensitiveOutputMessage, "")
 			return
 		}
 		if errors.Is(err, ErrManifestStorage) {
@@ -207,6 +232,7 @@ func (s *Server) runPackage(ctx context.Context, p identity.Principal, id string
 	}
 	return result, nil
 }
+
 func (s *Server) execute(w http.ResponseWriter, r *http.Request, id string, req engine.Request, resolve bool, question string) {
 	result, err := s.runPackage(r.Context(), principal(r), id, req, resolve, question)
 	if err != nil {
@@ -221,6 +247,7 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request, id string, req 
 	}
 	writeJSON(w, 200, result)
 }
+
 func runtimeError(err error) (int, string, string) {
 	var budget *AgentBudgetError
 	if errors.As(err, &budget) {
@@ -247,12 +274,14 @@ func runtimeError(err error) (int, string, string) {
 		return 400, "invalid_request", err.Error()
 	}
 }
+
 func mode(req engine.Request) string {
 	if req.Mode == "" {
 		return "live"
 	}
 	return req.Mode
 }
+
 func wording(r *engine.Result) string {
 	if r.Outcome.Type != "eligibility" {
 		switch r.Outcome.Status {
@@ -278,6 +307,7 @@ func wording(r *engine.Result) string {
 		return "Can't decide: a required fact is missing. Contact the owner shown below."
 	}
 }
+
 func (s *Server) record(result *engine.Result, req engine.Request, p identity.Principal, question string) error {
 	if s.Recorder != nil {
 		employee := req.EmployeeID
@@ -291,6 +321,7 @@ func (s *Server) record(result *engine.Result, req engine.Request, p identity.Pr
 	}
 	return nil
 }
+
 func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	target := r.PathValue("target")
 	id, resolve := strings.CutSuffix(target, ":resolve")
@@ -319,10 +350,12 @@ type AskRequest struct {
 	Version    string         `json:"version,omitempty"`
 }
 
-var leaveDays = regexp.MustCompile(`(?i)(\d+)\s+days?(?:\s+of)?\s+leave`)
-var abroadDays = regexp.MustCompile(`(?i)(?:abroad|dubai|london|singapore|paris|tokyo)(?:\s+for)?\s+(\d+)\s+days?`)
-var isoDate = regexp.MustCompile(`\b(20\d\d-\d\d-\d\d)\b`)
-var shortDate = regexp.MustCompile(`(?i)\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+(20\d\d))?\b`)
+var (
+	leaveDays  = regexp.MustCompile(`(?i)(\d+)\s+days?(?:\s+of)?\s+leave`)
+	abroadDays = regexp.MustCompile(`(?i)(?:abroad|dubai|london|singapore|paris|tokyo)(?:\s+for)?\s+(\d+)\s+days?`)
+	isoDate    = regexp.MustCompile(`\b(20\d\d-\d\d-\d\d)\b`)
+	shortDate  = regexp.MustCompile(`(?i)\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+(20\d\d))?\b`)
+)
 
 func askContextID(a AskRequest) string {
 	id := a.ContextID
@@ -335,13 +368,14 @@ func askContextID(a AskRequest) string {
 	}
 	return id
 }
+
 func (s *Server) prepareAsk(a AskRequest, p identity.Principal) (string, engine.Request, error) {
 	if a.ContextID == "" && p.IsMachine() {
 		contexts := s.E.Contexts(p)
 		if len(contexts) == 1 {
 			a.ContextID = contexts[0].ContextID
 		} else {
-			return "", engine.Request{}, errors.New("Select a permitted Context tool or send context_id explicitly")
+			return "", engine.Request{}, errors.New("select a permitted Context tool or send context_id explicitly")
 		}
 	}
 	id := askContextID(a)
@@ -357,6 +391,7 @@ func (s *Server) prepareAsk(a AskRequest, p identity.Principal) (string, engine.
 	}
 	return selected, run, err
 }
+
 func parseAsk(a AskRequest, p identity.Principal, schema map[string]any) (string, engine.Request, error) {
 	id := askContextID(a)
 	q := strings.ToLower(a.Question)
@@ -374,7 +409,7 @@ func parseAsk(a AskRequest, p identity.Principal, schema map[string]any) (string
 		}
 	}
 	if matches > 1 {
-		return "", req, errors.New("Choose one employee in the understood inputs before running")
+		return "", req, errors.New("choose one employee in the understood inputs before running")
 	}
 	// Name resolution must happen even when the BFF supplies a default employee.
 	// Attenuated preview and asker tokens cannot silently answer for themselves
@@ -433,10 +468,11 @@ func parseAsk(a AskRequest, p identity.Principal, schema map[string]any) (string
 		}
 	}
 	if len(missing) > 0 {
-		return "", req, fmt.Errorf("Specify %s or edit the understood inputs", strings.Join(missing, ", "))
+		return "", req, fmt.Errorf("specify %s or edit the understood inputs", strings.Join(missing, ", "))
 	}
 	return id, req, nil
 }
+
 func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	var a AskRequest
 	if err := decode(w, r, &a); err != nil || len(a.Question) > 4096 {
@@ -459,8 +495,11 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	}
 	s.execute(w, r, id, req, false, a.Question)
 }
+
 func (s *Server) secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		state := &responseState{}
+		w = trackCommit(w, state)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'")
@@ -472,24 +511,35 @@ func (s *Server) secure(next http.Handler) http.Handler {
 		if span.SpanContext().IsValid() {
 			w.Header().Set("X-Trace-Id", span.SpanContext().TraceID().String())
 		}
+		ensureCorrelation(w)
+		ctx = context.WithValue(ctx, responseStateKey{}, state)
 		request := r.WithContext(ctx)
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				s.recoverRequest(w, request, state, recovered)
+			}
+		}()
 		next.ServeHTTP(w, request)
 		span.SetAttributes(attribute.String("http.route", request.Pattern), attribute.String("http.method", r.Method))
 	})
 }
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		code = 500
-		raw, _ = json.Marshal(contracts.ApiError{Code: "response_contract_error", Message: "The runtime could not encode this package; contact the platform administrator"})
+		raw, _ = json.Marshal(contracts.ApiError{Code: "response_contract_error", Message: "The runtime could not encode this package; contact the platform administrator", TraceId: ensureCorrelation(w)})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_, _ = w.Write(append(raw, '\n'))
 }
+
 func fail(w http.ResponseWriter, status int, code, message, trace string) {
 	if trace == "" {
-		trace = w.Header().Get("X-Trace-Id")
+		trace = ensureCorrelation(w)
+	} else {
+		w.Header().Set("X-Trace-Id", trace)
 	}
 	writeJSON(w, status, contracts.ApiError{Code: code, Message: message, TraceId: trace})
 }

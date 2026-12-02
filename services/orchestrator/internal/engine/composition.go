@@ -16,6 +16,7 @@ func appendCitation(xs []Citation, c Citation) []Citation {
 	}
 	return append(xs, c)
 }
+
 func mergeChild(parent, child *Result) {
 	if child.Outcome.Type != "eligibility" {
 		parent.Missing = append(parent.Missing, Missing{"A chained Context must produce eligibility", "Context owner"})
@@ -68,7 +69,7 @@ func mergeChild(parent, child *Result) {
 	}
 }
 
-var ErrNumericPrecision = errors.New("Numeric output cannot be represented exactly by the JSON/Protobuf number contract; use a supported numeric range")
+var ErrNumericPrecision = errors.New("numeric output cannot be represented exactly by the JSON/Protobuf number contract; use a supported numeric range")
 
 func exactlyRepresentedInteger(value any) bool {
 	original, err := json.Marshal(value)
@@ -90,6 +91,7 @@ func exactlyRepresentedInteger(value any) bool {
 	roundtrip, ok := new(big.Rat).SetString(string(wire))
 	return ok && source.Cmp(roundtrip) == 0
 }
+
 func normalizeOutput(kind string, value any) (any, error) {
 	switch kind {
 	case "value":

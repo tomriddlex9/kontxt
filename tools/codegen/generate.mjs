@@ -280,6 +280,13 @@ emit(
   "apps/web/src/mocks/fixtures/demo.json",
   JSON.stringify(seed, null, 2) + "\n",
 );
+const lifecycle = JSON.parse(
+  readFileSync(resolve(root, "db/seed/lifecycle.json"), "utf8"),
+);
+emit(
+  "apps/web/src/mocks/fixtures/lifecycle.json",
+  JSON.stringify(lifecycle, null, 2) + "\n",
+);
 emit(
   "packages/contracts/gen/python/__init__.py",
   "# Generated contract package. Import concrete models from .models.\n",

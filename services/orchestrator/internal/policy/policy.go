@@ -38,6 +38,7 @@ func New() (*Authorizer, error) {
 	}
 	return &Authorizer{query: query}, nil
 }
+
 func (a *Authorizer) Allow(ctx context.Context, input Input) (bool, error) {
 	results, err := a.query.Eval(ctx, rego.EvalInput(input))
 	if err != nil {

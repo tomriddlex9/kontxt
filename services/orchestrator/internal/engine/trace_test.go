@@ -2,10 +2,11 @@ package engine_test
 
 import (
 	"context"
+	"testing"
+
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-	"testing"
 )
 
 // Verify exported SDK records, rather than merely counting package timings.

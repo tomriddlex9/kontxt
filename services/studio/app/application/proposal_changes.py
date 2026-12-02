@@ -1,17 +1,21 @@
 """Bounded human amendments use the same domain commands as manual Assembly edits."""
 import copy
 
+from sqlalchemy.orm import Session
+
 from app.application.contexts import check_revision, update_step
 from app.auth import fail
 from app.contracts import validate
+from app.db import ContextRecord, User, VersionRecord
 from app.publishing import load_template
+from app.types import JsonObject
 
 
-def source_id(rule):
-    return rule.get("source_rule_id") or rule["id"].removeprefix("remote_").removeprefix("device_")
+def source_id(rule: JsonObject) -> str:
+    return str(rule.get("source_rule_id") or rule["id"].removeprefix("remote_").removeprefix("device_"))
 
 
-def amend_proposal(db, row, version, actor, proposal, amendment):
+def amend_proposal(db: Session, row: ContextRecord, version: VersionRecord, actor: User, proposal: JsonObject, amendment: JsonObject) -> JsonObject:
     amendment = copy.deepcopy(validate("ProposalChange", amendment))
     check_revision(version, amendment["revision"])
     payload, patch, step = proposal["payload"], amendment["patch"], amendment["step"]

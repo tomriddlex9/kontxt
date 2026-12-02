@@ -1,10 +1,11 @@
 package identity_test
 
 import (
-	"contextstudio/orchestrator/internal/identity"
-	"contextstudio/orchestrator/internal/testutil"
 	"testing"
 	"time"
+
+	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/testutil"
 )
 
 func TestAccessClaims(t *testing.T) {

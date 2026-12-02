@@ -3,17 +3,18 @@
 package httpapi
 
 import (
-	"connectrpc.com/connect"
 	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
 	contextv1 "contextstudio/contracts/rpc/contextstudio/v1"
 	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/testutil"
 	"google.golang.org/protobuf/types/known/structpb"
-	"strings"
-	"testing"
-	"time"
 )
 
 func TestRPCValueExecutesAuthoredMinMaxWithoutRewritingSource(t *testing.T) {

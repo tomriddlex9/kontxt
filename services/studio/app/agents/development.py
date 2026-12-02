@@ -5,18 +5,22 @@ neither read production data nor accept proposals, approve or publish Contexts.
 """
 import copy
 
+from sqlalchemy.orm import Session
+
 from app.application.contexts import docs, document, identity, terms_for, update_step
 from app.auth import fail
+from app.db import ContextRecord, User, VersionRecord
+from app.types import JsonObject
 
 NAMES = {"intake", "intent", "knowledge", "rule_compiler", "mapping", "logic", "test", "review", "triage"}
 
 
-def propose(agent, db, row, v):
+def propose(agent: str, db: Session, row: ContextRecord, v: VersionRecord) -> list[JsonObject]:
     if agent not in NAMES:
         fail(404, "agent_not_found", "Choose one of the nine registered Assembly agents")
     value = v.document
 
-    def proposal(subject, payload, reason, confidence="medium"):
+    def proposal(subject: str, payload: JsonObject, reason: str, confidence: str = "medium") -> JsonObject:
         return {"id": identity("prop_"), "agent": agent, "subject": subject, "payload": payload,
                 "reason": "Deterministic development adapter: " + reason,
                 "confidence": confidence, "outcome": "open"}
@@ -73,10 +77,10 @@ def propose(agent, db, row, v):
             "summarizes the exact pinned draft and current test evidence for scoped approvers")]
     cases = [case for case in docs(db, "exceptions") if case["contextId"] == row.id and case["status"] != "fixed"]
     feedback = [item for item in docs(db, "feedback") if item["contextId"] == row.id and item["status"] == "open"]
-    groups = {}
+    groups: dict[tuple[str, str], JsonObject] = {}
     for case in cases:
-        key = (case["fact"], case["owner"])
-        group = groups.setdefault(key, {"fact": case["fact"], "owner": case["owner"], "count": 0, "caseIds": []})
+        group_key = (case["fact"], case["owner"])
+        group = groups.setdefault(group_key, {"fact": case["fact"], "owner": case["owner"], "count": 0, "caseIds": []})
         group["count"] += case["count"]
         group["caseIds"].append(case["id"])
     return [proposal(row.id, {"kind": "triage_summary", "contextId": row.id,
@@ -86,7 +90,7 @@ def propose(agent, db, row, v):
                      "groups recorded missing-fact cases and owner feedback without reading employee fact values")]
 
 
-def accept_proposal(db, row, v, user, proposal):
+def accept_proposal(db: Session, row: ContextRecord, v: VersionRecord, user: User, proposal: JsonObject) -> None:
     payload = proposal["payload"]
     if payload.get("step"):
         update_step(db, row, v, user, payload["step"], payload["patch"], v.revision)

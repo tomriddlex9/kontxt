@@ -3,22 +3,24 @@
 import copy
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, FastAPI
 from sqlalchemy.orm import Session
 
 from app.api.models import CloneBody, FeedbackBody, UpgradeBody
 from app.application.contexts import context, document, identity, put_document, serialize_context, version
 from app.auth import fail
+from app.config import Settings
 from app.db import ContextRecord, User, VersionRecord, audit, now
+from app.types import GetDb, GetUser, JsonObject
 
 
-def install_lifecycle_routes(app, settings, get_db, get_user):
+def install_lifecycle_routes(app: FastAPI, settings: Settings, get_db: GetDb, get_user: GetUser) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
     @app.post("/v1/contexts/{context_id}:clone", status_code=201)
-    def clone_context(context_id: str, body: CloneBody, db: Db, user: CurrentUser):
-        body = body.model_dump(exclude_none=True)
+    def clone_context(context_id: str, request_body: CloneBody, db: Db, user: CurrentUser) -> JsonObject:
+        body = request_body.model_dump(exclude_none=True)
         if not {"admin", "domain_admin", "context_owner"} & set(user.roles):
             fail(403, "owner_required", "A Context owner must create a cloned Context")
         source = context(db, context_id, user)
@@ -95,8 +97,8 @@ def install_lifecycle_routes(app, settings, get_db, get_user):
         return serialize_context(db, row, user, detail=True)
 
     @app.post("/v1/contexts/{context_id}:retire")
-    def retire_context(context_id: str, body: FeedbackBody, db: Db, user: CurrentUser):
-        body = body.model_dump()
+    def retire_context(context_id: str, request_body: FeedbackBody, db: Db, user: CurrentUser) -> JsonObject:
+        body = request_body.model_dump()
         row = context(db, context_id, user, edit=True)
         reason = body.get("reason", "").strip()
         if not reason:
@@ -116,10 +118,10 @@ def install_lifecycle_routes(app, settings, get_db, get_user):
         return serialize_context(db, row, user, detail=True)
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}:upgrade")
-    def upgrade_pin(context_id: str, version_id: str, body: UpgradeBody, db: Db, user: CurrentUser):
+    def upgrade_pin(context_id: str, version_id: str, request_body: UpgradeBody, db: Db, user: CurrentUser) -> JsonObject:
         from app.application.contexts import document, update_step
 
-        body = body.model_dump(exclude_none=True)
+        body = request_body.model_dump(exclude_none=True)
         row = context(db, context_id, user, edit=True)
         v = version(db, row, version_id, edit=True)
         kp_id, target = body.get("kpId"), body.get("version")

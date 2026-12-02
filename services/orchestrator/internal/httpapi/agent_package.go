@@ -1,9 +1,10 @@
 package httpapi
 
 import (
-	"contextstudio/orchestrator/internal/engine"
 	"encoding/json"
 	"fmt"
+
+	"contextstudio/orchestrator/internal/engine"
 )
 
 // This is a UTF-8 byte bound, not a model-independent exact token count.
@@ -21,9 +22,11 @@ func (e *AgentBudgetError) FullRunPath() string {
 	}
 	return "/contexts/" + e.ContextID + "/runs/" + e.RunID
 }
+
 func (e *AgentBudgetError) Error() string {
 	return fmt.Sprintf("Agent package exceeds %d UTF-8 bytes. Full package saved as %s; authorized recovery path %s (history delivery may still be pending). Use :run for an unrestricted package.", AgentPackageMaxBytes, e.RunID, e.FullRunPath())
 }
+
 func projectAgentPackage(full *engine.Result) (*engine.Result, error) {
 	projected := *full
 	projected.Wording = ""

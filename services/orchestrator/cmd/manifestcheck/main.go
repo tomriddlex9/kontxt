@@ -2,15 +2,16 @@
 package main
 
 import (
+	"flag"
+	"fmt"
+	"os"
+	"time"
+
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/gateway"
 	"contextstudio/orchestrator/internal/identity"
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/rules"
-	"flag"
-	"fmt"
-	"os"
-	"time"
 )
 
 func main() {
@@ -22,6 +23,7 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func check(dir, key string) error {
 	pub, err := identity.LoadPublicKey(key)
 	if err != nil {

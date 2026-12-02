@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, FastAPI
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,13 +10,14 @@ from app.api.models import AssignExceptionBody, FeedbackBody, ResolveExceptionBo
 from app.application.contexts import document
 from app.auth import fail, visible_domain
 from app.db import ContextRecord, DocumentRecord, RunRecord, User, audit, now
+from app.types import AddInbox, GetDb, GetUser, JsonObject
 
 
-def install_exception_routes(app, get_db, get_user, add_inbox):
+def install_exception_routes(app: FastAPI, get_db: GetDb, get_user: GetUser, add_inbox: AddInbox) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
-    def record_for(db, exception_key, user, *, resolve=False):
+    def record_for(db: Session, exception_key: str, user: User, *, resolve: bool=False) -> tuple[DocumentRecord, ContextRecord]:
         record = document(db, "exceptions", exception_key)
         context = db.get(ContextRecord, record.document["contextId"]) if record else None
         if not record or not context or not visible_domain(user, record.domain):
@@ -33,7 +34,7 @@ def install_exception_routes(app, get_db, get_user, add_inbox):
         return record, context
 
     @app.get("/v1/exceptions")
-    def list_exceptions(db: Db, user: CurrentUser):
+    def list_exceptions(db: Db, user: CurrentUser) -> list[JsonObject]:
         result = []
         for record in db.scalars(select(DocumentRecord).where(DocumentRecord.kind == "exceptions")):
             row = db.get(ContextRecord, record.document["contextId"])
@@ -49,8 +50,8 @@ def install_exception_routes(app, get_db, get_user, add_inbox):
         return result
 
     @app.post("/v1/exceptions/{exception_key}:assign")
-    def assign_exception(exception_key: str, body: AssignExceptionBody, db: Db, user: CurrentUser):
-        body = body.model_dump()
+    def assign_exception(exception_key: str, request_body: AssignExceptionBody, db: Db, user: CurrentUser) -> JsonObject:
+        body = request_body.model_dump()
         record, row = record_for(db, exception_key, user)
         owner = db.get(User, body.get("ownerId", ""))
         if (
@@ -84,8 +85,8 @@ def install_exception_routes(app, get_db, get_user, add_inbox):
         return record.document
 
     @app.post("/v1/exceptions/{exception_key}:resolve")
-    def resolve_exception(exception_key: str, body: ResolveExceptionBody, db: Db, user: CurrentUser):
-        body = body.model_dump()
+    def resolve_exception(exception_key: str, request_body: ResolveExceptionBody, db: Db, user: CurrentUser) -> JsonObject:
+        body = request_body.model_dump()
         record, row = record_for(db, exception_key, user, resolve=True)
         run = db.get(RunRecord, body.get("runId", ""))
         if not body.get("reason", "").strip():
@@ -158,8 +159,8 @@ def install_exception_routes(app, get_db, get_user, add_inbox):
         return record.document
 
     @app.post("/v1/feedback/{item_id}:resolve")
-    def resolve_feedback(item_id: str, body: FeedbackBody, db: Db, user: CurrentUser):
-        body = body.model_dump()
+    def resolve_feedback(item_id: str, request_body: FeedbackBody, db: Db, user: CurrentUser) -> JsonObject:
+        body = request_body.model_dump()
         record = document(db, "feedback", item_id)
         row = db.get(ContextRecord, record.document["contextId"]) if record else None
         if not record or not row or not visible_domain(user, row.domain):

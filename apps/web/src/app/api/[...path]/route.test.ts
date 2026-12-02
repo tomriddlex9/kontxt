@@ -9,15 +9,30 @@ vi.mock("@/lib/server/studio", () => ({
 vi.mock("@/lib/server/logger", () => ({
   logger: { info: () => {}, error: () => {} },
 }));
-vi.mock("@/lib/server/tracing", () => ({
-  activeTraceId: () => "11111111111111111111111111111111",
-  withRequestTrace: (_request: Request, work: () => Promise<Response>) =>
-    work(),
-}));
+vi.mock("server-only", () => ({}));
+const sessionCookie = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => ({ value: "opaque-fixture" }) }),
+  cookies: async () => ({ get: sessionCookie }),
 }));
-import { POST, GET } from "./route";
+import { POST, GET, HEAD } from "./route";
+function streamMutation(
+  path: string,
+  body: ReadableStream<Uint8Array>,
+  headers: Record<string, string> = {},
+) {
+  const init = {
+    method: "POST",
+    headers: {
+      origin: "http://localhost:3000",
+      host: "localhost:3000",
+      ...headers,
+    },
+    body,
+    duplex: "half" as const,
+  };
+  return new NextRequest(`http://localhost:3000/api/${path}`, init);
+}
+
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), {
     status,
@@ -25,6 +40,7 @@ const json = (value: unknown, status = 200) =>
   });
 beforeEach(() => {
   upstream.mockReset();
+  sessionCookie.mockReturnValue({ value: "opaque-fixture" });
   vi.unstubAllEnvs();
 });
 async function post(
@@ -278,4 +294,186 @@ it("fails closed for invalid configured origins", async () => {
     expect((await mappedLogin("http://localhost:13000")).status).toBe(403);
   }
   expect(upstream).not.toHaveBeenCalled();
+});
+
+it("normalizes early401 and invalid origins through the actual trace wrapper", async () => {
+  sessionCookie.mockReturnValue(undefined);
+  const unauthorized = await GET(
+    new NextRequest("http://localhost:3000/api/runtime/contexts"),
+    { params: Promise.resolve({ path: ["runtime", "contexts"] }) },
+  );
+  const forbidden = await post("contexts", {}, "https://untrusted.example");
+  for (const response of [unauthorized, forbidden]) {
+    const error = await response.json();
+    expect(error.trace_id).toMatch(/^[0-9a-f]{32}$/);
+    expect(response.headers.get("x-trace-id")).toBe(error.trace_id);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  }
+  expect(upstream).not.toHaveBeenCalled();
+});
+it("retains upstream404 owner and quota Retry-After instead of converting them into authentication failures", async () => {
+  upstream.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        code: "not_found",
+        message: "No such item.",
+        owner: "Data owner",
+      }),
+      {
+        status: 404,
+        headers: { "content-type": "application/json", "retry-after": "5" },
+      },
+    ),
+  );
+  const missing = await GET(
+    new NextRequest("http://localhost:3000/api/settings"),
+    { params: Promise.resolve({ path: ["settings"] }) },
+  );
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).toMatchObject({
+    code: "not_found",
+    message: "No such item.",
+    owner: "Data owner",
+  });
+  expect(missing.headers.get("retry-after")).toBe("5");
+  upstream.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({ code: "rate_limited", message: "Retry later." }),
+      {
+        status: 429,
+        headers: { "content-type": "application/json", "retry-after": "3" },
+      },
+    ),
+  );
+  const limited = await post("ask", { question: "Synthetic question" });
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("retry-after")).toBe("3");
+  expect(await limited.json()).toMatchObject({
+    code: "rate_limited",
+    message: "Retry later.",
+  });
+});
+it("keeps successful HEAD,204 and non-JSON streams intact", async () => {
+  for (const method of ["HEAD", "GET"]) {
+    upstream.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const handler = method === "HEAD" ? HEAD : GET;
+    const response = await handler(
+      new NextRequest("http://localhost:3000/api/settings", { method }),
+      { params: Promise.resolve({ path: ["settings"] }) },
+    );
+    expect(response.status).toBe(204);
+    expect(response.body).toBeNull();
+  }
+  upstream.mockResolvedValueOnce(
+    new Response("synthetic stream", {
+      headers: { "content-type": "text/plain" },
+    }),
+  );
+  const response = await GET(
+    new NextRequest("http://localhost:3000/api/settings"),
+    { params: Promise.resolve({ path: ["settings"] }) },
+  );
+  expect(response.headers.get("content-type")).toContain("text/plain");
+  expect(await response.text()).toBe("synthetic stream");
+});
+it("returns a canonical503 for network failure and a safe500 for unexpected local failure", async () => {
+  upstream.mockRejectedValueOnce(Error("sensitive-fixture-value"));
+  const unavailable = await GET(
+    new NextRequest("http://localhost:3000/api/settings"),
+    { params: Promise.resolve({ path: ["settings"] }) },
+  );
+  expect(unavailable.status).toBe(503);
+  expect(await unavailable.json()).toMatchObject({
+    code: "service_unavailable",
+    trace_id: unavailable.headers.get("x-trace-id"),
+  });
+  sessionCookie.mockImplementationOnce(() => {
+    throw Error("sensitive-fixture-value");
+  });
+  const unexpected = await GET(
+    new NextRequest("http://localhost:3000/api/settings"),
+    { params: Promise.resolve({ path: ["settings"] }) },
+  );
+  expect(unexpected.status).toBe(500);
+  expect(await unexpected.text()).not.toContain("sensitive-fixture-value");
+});
+it("does not expose token-shaped non-JSON or malformed authentication successes", async () => {
+  for (const type of ["text/plain", "text/event-stream", "application/json"]) {
+    upstream.mockResolvedValueOnce(
+      new Response(
+        type === "application/json"
+          ? JSON.stringify("private-synthetic-token")
+          : "private-synthetic-token",
+        { headers: { "content-type": type } },
+      ),
+    );
+    const response = await GET(
+      new NextRequest("http://localhost:3000/api/auth/me"),
+      { params: Promise.resolve({ path: ["auth", "me"] }) },
+    );
+    expect(response.status).toBe(502);
+    const text = await response.text();
+    expect(text).not.toContain("private-synthetic-token");
+    expect(JSON.parse(text)).toMatchObject({
+      code: "invalid_response",
+      trace_id: response.headers.get("x-trace-id"),
+    });
+  }
+});
+
+it("rejects unauthenticated runtime requests before pulling their bodies", async () => {
+  sessionCookie.mockReturnValue(undefined);
+  const pull = vi.fn();
+  const request = streamMutation(
+    "ask",
+    new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 }),
+  );
+  const response = await POST(request, {
+    params: Promise.resolve({ path: ["ask"] }),
+  });
+  expect(response.status).toBe(401);
+  expect(pull).not.toHaveBeenCalled();
+  expect(upstream).not.toHaveBeenCalled();
+});
+it("returns canonical413 for actual chunk overflow, independent of declared length", async () => {
+  let index = 0;
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        controller.enqueue(new Uint8Array(index++ === 0 ? 2_000_000 : 1));
+      },
+      cancel,
+    },
+    { highWaterMark: 0 },
+  );
+  const request = streamMutation("contexts", body, { "content-length": "1" });
+  const response = await POST(request, {
+    params: Promise.resolve({ path: ["contexts"] }),
+  });
+  expect(response.status).toBe(413);
+  expect(await response.json()).toMatchObject({
+    code: "body_too_large",
+    trace_id: response.headers.get("x-trace-id"),
+  });
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(request.body?.locked).toBe(false);
+  expect(upstream).not.toHaveBeenCalled();
+});
+it("forwards valid UTF-8 mutation text exactly without reserializing it", async () => {
+  const text = ' {"label":"café 🌞"}\n';
+  upstream.mockResolvedValueOnce(json({ ok: true }));
+  const request = new NextRequest("http://localhost:3000/api/contexts", {
+    method: "POST",
+    headers: { origin: "http://localhost:3000", host: "localhost:3000" },
+    body: text,
+  });
+  const response = await POST(request, {
+    params: Promise.resolve({ path: ["contexts"] }),
+  });
+  expect(response.status).toBe(200);
+  expect(upstream.mock.calls[0][1].body).toBe(text);
 });

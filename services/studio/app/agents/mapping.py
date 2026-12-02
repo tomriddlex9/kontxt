@@ -4,7 +4,7 @@ confirmed mappings. Production adds embeddings (pgvector) and column profiles.""
 from __future__ import annotations
 
 from difflib import SequenceMatcher
-from typing import Any
+from typing import Any, Literal
 
 from app.models import CatalogField, GlossaryTerm, Proposal, Target
 
@@ -51,7 +51,7 @@ class MappingAgent(Agent):
             if best and "tenure" in t.name.lower() and best.type == "date":
                 out.append(Proposal(agent=self.name, subject=t.id, payload=Target(kind="derived", expr=f"days_since({best.id})").model_dump(), reason=f"No tenure field; calculated from {best.name}.", confidence="medium"))
             elif best and s >= 0.45 and overlap(t, best) >= 0.5:  # weak matches stay unmapped: never guess
-                conf = "high" if s >= 0.75 else "medium"
+                conf: Literal["high", "medium"] = "high" if s >= 0.75 else "medium"
                 out.append(Proposal(agent=self.name, subject=t.id, payload=Target(kind="field", field_id=best.id).model_dump(), reason=f"{'Same' if conf == 'high' else 'Similar'} name and compatible type ({best.type}).", confidence=conf))
             else:
                 out.append(Proposal(agent=self.name, subject=t.id, payload=Target(kind="none").model_dump(), reason="No field found in any connected data product.", confidence="low"))

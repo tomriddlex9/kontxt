@@ -2,31 +2,33 @@
 import copy
 import json
 
+from app.config import Settings
 from app.contracts import validate
+from app.types import JsonObject
 
 
-def authored_examples(settings, template_id):
+def authored_examples(settings: Settings, template_id: str) -> list[JsonObject]:
     if settings.environment not in {"development", "test"}:
         return []
     try:
-        payload = json.loads(settings.seed_path.read_text())
+        payload: JsonObject = json.loads(settings.seed_path.read_text())
     except (OSError, ValueError):
         return []
-    examples = copy.deepcopy(payload.get("examples", {}).get(template_id, []))
+    examples: list[JsonObject] = copy.deepcopy(payload.get("examples", {}).get(template_id, []))
     for example in examples:
         validate("Example", example)
     return examples
 
 
-def match_handoff_template(settings, pins, domain):
+def match_handoff_template(settings: Settings, pins: object, domain: str) -> JsonObject | None:
     """Only an exact, local, authored profile may supply a handoff baseline."""
     if settings.environment not in {"development", "test"}:
         return None
 
-    def identity(items):
+    def identity(items: object) -> dict[str, tuple[str, frozenset[str]]] | None:
         if not isinstance(items, list):
             return None
-        result = {}
+        result: dict[str, tuple[str, frozenset[str]]] = {}
         for item in items:
             if not isinstance(item, dict) or not isinstance(item.get("kpId"), str) or not isinstance(item.get("version"), str):
                 return None

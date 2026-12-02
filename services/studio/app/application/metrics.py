@@ -1,15 +1,34 @@
 """Operational read model from retained evidence, with a disclosed sample/window."""
 import math
 from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import TypedDict
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.db import AgentEvent, DocumentRecord, RunRecord, VersionRecord
 from app.domain.outcomes import outcome_key, outcome_status
+from app.types import JsonObject
 
 
-def timestamp(value):
+class StepMetrics(TypedDict):
+    latencies: list[float]
+    errorCount: int
+    warningCount: int
+
+
+class FreshnessMetrics(TypedDict):
+    samples: int
+    cachedCount: int
+    oldest: datetime
+    newest: datetime
+
+
+def timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
     try:
         parsed = datetime.fromisoformat(value)
         return parsed.astimezone(UTC) if parsed.tzinfo else None
@@ -17,27 +36,33 @@ def timestamp(value):
         return None
 
 
-def percentile(values, fraction):
+def percentile(values: Sequence[float], fraction: float) -> float | None:
     if not values:
         return None
     ordered = sorted(values)
     return round(ordered[max(0, math.ceil(len(ordered) * fraction) - 1)], 3)
 
 
-def health_metrics(db, *, clock=None, limit=5000):
+def health_metrics(db: Session, *, clock: datetime | None = None, limit: int = 5000) -> JsonObject:
     end = clock or datetime.now(UTC)
     start = end - timedelta(days=7)
     rows = list(db.scalars(select(RunRecord).where(RunRecord.created_at >= start.isoformat())
                            .order_by(RunRecord.created_at.desc()).limit(limit + 1)))
     truncated = len(rows) > limit
     rows = rows[:limit]
-    live, tests = [], []
+    live: list[RunRecord] = []
+    tests: list[RunRecord] = []
     for row in rows:
         created = timestamp(row.created_at)
         if not created or not start <= created <= end:
             continue
         (live if row.document["summary"]["mode"] == "live" else tests).append(row)
-    latencies, steps, outcomes, reasons, freshness, days = [], {}, {}, Counter(), {}, Counter()
+    latencies: list[float] = []
+    steps: dict[tuple[int, str, int], StepMetrics] = {}
+    outcomes: dict[str, JsonObject] = {}
+    reasons: Counter[tuple[str, str]] = Counter()
+    freshness: dict[str, FreshnessMetrics] = {}
+    days: Counter[str] = Counter()
     cant = 0
     for row in live:
         package = row.document["package"]
@@ -46,36 +71,38 @@ def health_metrics(db, *, clock=None, limit=5000):
         result = package["outcome"]
         status = outcome_status(result)
         cant += status == "cant_decide"
-        key = outcome_key(result["type"], result["value"], status, result.get("unit"))
-        entry = outcomes.setdefault(key, {"type": result["type"], "status": status, "value": result["value"],
+        outcome_id = outcome_key(result["type"], result["value"], status, result.get("unit"))
+        outcome_entry = outcomes.setdefault(outcome_id, {"type": result["type"], "status": status, "value": result["value"],
                                          **({"unit": result["unit"]} if result.get("unit") is not None else {}), "count": 0})
-        entry["count"] += 1
+        outcome_entry["count"] += 1
         for missing in package["missing"]:
             reasons[(missing["fact"], missing["owner"])] += 1
         for step in package["steps"]:
-            key = (step["n"], step["label"], step["req"])
-            entry = steps.setdefault(key, {"latencies": [], "errorCount": 0, "warningCount": 0})
-            entry["latencies"].append(step["ms"])
-            entry["errorCount"] += step["status"] in {"error", "fail"}
-            entry["warningCount"] += step["status"] == "warn"
+            step_id = (step["n"], step["label"], step["req"])
+            step_entry = steps.setdefault(step_id, {"latencies": [], "errorCount": 0, "warningCount": 0})
+            step_entry["latencies"].append(step["ms"])
+            step_entry["errorCount"] += step["status"] in {"error", "fail"}
+            step_entry["warningCount"] += step["status"] == "warn"
         for fact in package["facts"]:
             as_of = timestamp(fact["as_of"])
             if not as_of:
                 continue
-            entry = freshness.setdefault(fact["source"], {"samples": 0, "cachedCount": 0,
+            fact_entry = freshness.setdefault(fact["source"], {"samples": 0, "cachedCount": 0,
                                                          "oldest": as_of, "newest": as_of})
-            entry["samples"] += 1
-            entry["cachedCount"] += fact["cached"]
-            entry["oldest"] = min(entry["oldest"], as_of)
-            entry["newest"] = max(entry["newest"], as_of)
-    agents, failures, proposed_ids = set(), set(), set()
+            fact_entry["samples"] += 1
+            fact_entry["cachedCount"] += fact["cached"]
+            fact_entry["oldest"] = min(fact_entry["oldest"], as_of)
+            fact_entry["newest"] = max(fact_entry["newest"], as_of)
+    agents: set[str] = set()
+    failures: set[str] = set()
+    proposed_ids: set[str] = set()
     for event in db.scalars(select(AgentEvent).where(AgentEvent.created_at >= start.isoformat())):
         agents.add(event.run_id)
         if event.kind == "failed":
             failures.add(event.run_id)
         if event.kind == "proposal" and event.document.get("id"):
             proposed_ids.add(event.document["id"])
-    proposals = {}
+    proposals: dict[str, JsonObject] = {}
     for version in db.scalars(select(VersionRecord).where(VersionRecord.state != "test")):
         for proposal in version.assembly.get("proposals", []):
             if proposal["id"] in proposed_ids:

@@ -1,9 +1,9 @@
 """Internal baseline matching DTOs. Public boundaries validate generated contracts."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 FieldType = Literal["date", "enum", "number", "text", "bool", "id"]
 
@@ -33,7 +33,7 @@ class KpVersion(BaseModel):
     thresholds: list[str] = []
     business_info: list[str] = Field(default_factory=list, alias="businessInfo")
 
-    model_config = {"populate_by_name": True}
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class EgressEvent(BaseModel):
@@ -69,7 +69,7 @@ class Proposal(BaseModel):
     """Every agent output is a proposal: a person accepts it, nothing auto-publishes."""
     agent: str
     subject: str
-    payload: dict
+    payload: dict[str, Any]
     reason: str
     confidence: Literal["high", "medium", "low"]
 

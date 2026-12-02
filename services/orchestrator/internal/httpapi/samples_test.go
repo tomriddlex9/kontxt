@@ -2,14 +2,15 @@ package httpapi
 
 import (
 	"context"
-	contracts "contextstudio/contracts"
-	"contextstudio/orchestrator/internal/engine"
-	"contextstudio/orchestrator/internal/gateway"
-	"contextstudio/orchestrator/internal/rules"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
+
+	contracts "contextstudio/contracts"
+	"contextstudio/orchestrator/internal/engine"
+	"contextstudio/orchestrator/internal/gateway"
+	"contextstudio/orchestrator/internal/rules"
 )
 
 type sampleRows struct {
@@ -25,6 +26,7 @@ func sampleExecution() contracts.MappingSampleExecution {
 	_ = json.Unmarshal([]byte(`{"employee_id":"E1042","domain":"HR","actor":{"id":"owner","roles":["context_owner"],"domains":["HR"]},"binding":{"fact":"Balance","var":"request.sample","source":"leave","field":"pl_balance"},"access":[{"data_product":"leave","mode":"test","fields":["pl_balance"]}]}`), &r)
 	return r
 }
+
 func TestMappingSampleUsesTestGatewayAndSharedBindingCalculations(t *testing.T) {
 	s, _ := fixtureService(t)
 	compiler, _ := rules.NewCompiler()
@@ -75,6 +77,7 @@ func TestMappingSampleUsesTestGatewayAndSharedBindingCalculations(t *testing.T) 
 		t.Fatal("PII sample exposed", w.Body.String())
 	}
 }
+
 func TestMappingSampleFailsClosedWithoutTestAccessAndReportsMissing(t *testing.T) {
 	s, _ := fixtureService(t)
 	h := s.Routes()

@@ -7,6 +7,8 @@ pre-commit:
       run: pnpm typecheck
     lint:
       run: pnpm lint
+    studio-types:
+      run: make typecheck-studio
     format:
       run: pnpm format:check && pnpm --filter @context-studio/web format:check
     secrets:

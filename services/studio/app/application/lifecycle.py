@@ -2,13 +2,16 @@
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.application.contexts import document
 from app.auth import fail
+from app.config import Settings
 from app.db import ContextRecord, VersionRecord, audit, now
+from app.types import JsonObject
 
 
-def deliver_retirement(db, settings, intent_id):
+def deliver_retirement(db: Session, settings: Settings, intent_id: str) -> JsonObject:
     """Caller owns the transaction; accepted intents survive network/worker failure."""
     row = db.scalar(select(ContextRecord).where(ContextRecord.id == intent_id).with_for_update())
     if not row:

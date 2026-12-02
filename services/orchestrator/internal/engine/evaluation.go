@@ -2,8 +2,9 @@ package engine
 
 import (
 	"context"
-	"contextstudio/orchestrator/internal/rules"
 	"fmt"
+
+	"contextstudio/orchestrator/internal/rules"
 )
 
 // Exceptions are approved predicates, never inferred interpretations of text.

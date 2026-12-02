@@ -1,13 +1,50 @@
 import { PreviewTokenSchema } from "@/lib/contracts/schemas";
 import { withRequestTrace, activeTraceId } from "@/lib/server/tracing";
+import { readBoundedRequestBody } from "@/lib/server/request-body";
 import { upstreamFetch } from "@/lib/server/upstream-fetch";
 import { NextRequest, NextResponse } from "next/server";
+import { safeRoute } from "@/lib/server/trace-safety";
 import { logger } from "@/lib/server/logger";
 import { cookies } from "next/headers";
 import { publicOrigin } from "@/lib/server/public-origin";
 import { studioUrl } from "@/lib/server/studio";
 export const runtime = "nodejs";
 const mutating = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+class UpstreamUnavailable extends Error {}
+async function proxyFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await upstreamFetch(url, init);
+  } catch {
+    throw new UpstreamUnavailable();
+  }
+}
+function forwardedHeaders(response: Response): Headers {
+  const headers = new Headers();
+  for (const name of [
+    "content-type",
+    "retry-after",
+    "allow",
+    "cache-control",
+    "content-disposition",
+    "etag",
+    "last-modified",
+    "vary",
+  ]) {
+    const value = response.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  return headers;
+}
+
+async function serviceError(response: Response): Promise<Response> {
+  const data: unknown = await response.json().catch(() => ({
+    code: "invalid_response",
+    message: "The service returned an unreadable response. Please retry.",
+  }));
+  const headers = forwardedHeaders(response);
+  headers.set("content-type", "application/json; charset=utf-8");
+  return NextResponse.json(data, { status: response.status, headers });
+}
 async function proxyRequest(
   req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
@@ -67,30 +104,33 @@ async function proxyRequest(
   if (cursor) headers.set("last-event-id", cursor);
   try {
     const runtimeCatalog = path === "runtime/contexts";
-    if (runtimeCatalog && req.method !== "GET")
+    if (runtimeCatalog && !["GET", "HEAD"].includes(req.method))
       return NextResponse.json(
         {
           code: "method_not_allowed",
           message: "Read the runtime catalog with GET.",
         },
-        { status: 405 },
+        { status: 405, headers: { allow: "GET, HEAD" } },
       );
     const isRuntime =
       runtimeCatalog ||
       path === "ask" ||
       /^contexts\/[^/]+:(run|resolve)$/.test(path);
-    let requestBody = mutating.has(req.method) ? await req.text() : undefined;
+    if (isRuntime && !token)
+      return NextResponse.json(
+        { code: "unauthenticated", message: "Sign in to ask a question." },
+        { status: 401 },
+      );
+    let requestBody = mutating.has(req.method)
+      ? await readBoundedRequestBody(req)
+      : undefined;
     if (isRuntime) {
-      if (!token)
-        return NextResponse.json(
-          { code: "unauthenticated", message: "Sign in to ask a question." },
-          { status: 401 },
-        );
-      const auth = await upstreamFetch(`${studioUrl()}/v1/auth/me`, {
+      const auth = await proxyFetch(`${studioUrl()}/v1/auth/me`, {
         headers,
         cache: "no-store",
         signal: AbortSignal.timeout(5000),
       });
+      if (!auth.ok && auth.status !== 401) return serviceError(auth);
       if (!auth.ok)
         return NextResponse.json(
           {
@@ -146,17 +186,14 @@ async function proxyRequest(
               },
               { status: 403 },
             );
-          const grant = await upstreamFetch(`${studioUrl()}/v1/auth/preview`, {
+          const grant = await proxyFetch(`${studioUrl()}/v1/auth/preview`, {
             method: "POST",
             headers,
             body: JSON.stringify({ employeeId }),
             cache: "no-store",
             signal: AbortSignal.timeout(5000),
           });
-          if (!grant.ok)
-            return NextResponse.json(await grant.json(), {
-              status: grant.status,
-            });
+          if (!grant.ok) return serviceError(grant);
           credential = PreviewTokenSchema.parse(
             await grant.json(),
           ).access_token;
@@ -170,7 +207,7 @@ async function proxyRequest(
       ? process.env.ORCHESTRATOR_URL || "http://localhost:18080"
       : studioUrl();
     const url = `${base}/v1/${runtimeCatalog ? "contexts" : path}${runtimeCatalog ? "" : req.nextUrl.search}`;
-    const response = await upstreamFetch(url, {
+    const response = await proxyFetch(url, {
       method: req.method,
       headers,
       body: requestBody,
@@ -182,29 +219,85 @@ async function proxyRequest(
       event: "upstream_request",
       trace_id: traceId,
       method: req.method,
-      resource: path.split("/")[0],
+      resource: safeRoute(`/${path.split("/")[0]}`).slice(1),
       status: response.status,
       duration_ms: Date.now() - started,
     });
+    const responseHeaders = forwardedHeaders(response);
+    if (req.method === "HEAD" || [204, 205, 304].includes(response.status))
+      return new NextResponse(null, {
+        status: response.status,
+        headers: responseHeaders,
+      });
+    const jsonResponse = response.headers.get("content-type")?.includes("json");
+    if (path.startsWith("auth/") && !jsonResponse)
+      return NextResponse.json(
+        {
+          code: "invalid_response",
+          message:
+            "The authentication service returned an unreadable response. Please retry.",
+        },
+        { status: 502 },
+      );
     if (response.headers.get("content-type")?.includes("text/event-stream"))
       return new NextResponse(response.body, {
         status: response.status,
         headers: {
+          ...Object.fromEntries(responseHeaders),
           "content-type": "text/event-stream",
           "cache-control": "no-cache, no-transform",
           "x-accel-buffering": "no",
         },
       });
+    if (response.ok && !jsonResponse && isRuntime)
+      return NextResponse.json(
+        {
+          code: "invalid_response",
+          message: "The runtime returned an unreadable response. Please retry.",
+        },
+        { status: 502 },
+      );
+    if (response.ok && !jsonResponse)
+      return new NextResponse(response.body, {
+        status: response.status,
+        headers: responseHeaders,
+      });
     const data = await response.json().catch(() => ({
       code: "invalid_response",
       message: "The service returned an unreadable response. Please retry.",
-      traceId,
+      trace_id: traceId,
     }));
+    if (
+      response.ok &&
+      path.startsWith("auth/") &&
+      (!data ||
+        typeof data !== "object" ||
+        Array.isArray(data) ||
+        (path === "auth/login" &&
+          (typeof data.session_token !== "string" ||
+            !data.session_token ||
+            !data.user ||
+            typeof data.user !== "object" ||
+            Array.isArray(data.user))))
+    )
+      return NextResponse.json(
+        {
+          code: "invalid_response",
+          message:
+            "The authentication service returned an unreadable response. Please retry.",
+        },
+        { status: 502 },
+      );
     if (data && typeof data === "object" && !Array.isArray(data)) {
       delete data.access_token;
       if (path !== "auth/login") delete data.session_token;
     }
-    const result = NextResponse.json(data, { status: response.status });
+    if (!responseHeaders.get("content-type")?.includes("json"))
+      responseHeaders.set("content-type", "application/json; charset=utf-8");
+    const result = NextResponse.json(data, {
+      status: response.status,
+      headers: responseHeaders,
+    });
     if (path === "auth/login" && response.ok) {
       result.cookies.set("cs_session", data.session_token, {
         httpOnly: true,
@@ -222,7 +315,8 @@ async function proxyRequest(
     if (path === "auth/logout" && response.ok)
       result.cookies.delete("cs_session");
     return result;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof UpstreamUnavailable)) throw error;
     logger.error({
       service: "web",
       event: "upstream_unavailable",
@@ -234,7 +328,7 @@ async function proxyRequest(
         code: "service_unavailable",
         message:
           "The service is unavailable. Check that local services are running and retry.",
-        traceId,
+        trace_id: traceId,
       },
       { status: 503 },
     );
@@ -248,6 +342,7 @@ async function proxy(
 }
 export {
   proxy as GET,
+  proxy as HEAD,
   proxy as POST,
   proxy as PUT,
   proxy as PATCH,

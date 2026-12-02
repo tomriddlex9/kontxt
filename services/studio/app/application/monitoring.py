@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.application.contexts import document, put_document
 from app.application.notifications import add_inbox
@@ -12,13 +13,13 @@ from app.db import ContextRecord, DocumentRecord, RunRecord, User, VersionRecord
 from app.domain.outcomes import outcome_status
 
 
-def check_alerts(db, *, at=None):
+def check_alerts(db: Session, *, at: datetime | None = None) -> dict[str, int]:
     end = at or datetime.now(UTC)
     start = (end - timedelta(hours=1)).isoformat()
     hour = end.strftime("%Y-%m-%dT%H")
     alerts = 0
 
-    def emit(key, owner_id, domain, title, reason, href):
+    def emit(key: str, owner_id: str | None, domain: str, title: str, reason: str, href: str) -> None:
         nonlocal alerts
         key = hashlib.sha256(f"{key}:{hour}".encode()).hexdigest()[:32]
         if document(db,"monitor_alerts",key):
@@ -28,7 +29,7 @@ def check_alerts(db, *, at=None):
         audit(db,"system:monitor","monitor.alerted",key,domain,{"inboxId":notification["id"]})
         alerts += 1
 
-    grouped = defaultdict(list)
+    grouped: defaultdict[str, list[RunRecord]] = defaultdict(list)
     for run in db.scalars(select(RunRecord).where(RunRecord.created_at >= start,
         RunRecord.created_at <= end.isoformat(),RunRecord.document["summary"]["mode"].as_string()=="live")):
         grouped[run.context_id].append(run)

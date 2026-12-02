@@ -1,18 +1,19 @@
 package httpapi
 
 import (
-	"connectrpc.com/connect"
 	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
 	contextv1 "contextstudio/contracts/rpc/contextstudio/v1"
 	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
 	"contextstudio/orchestrator/internal/delivery"
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/testutil"
-	"encoding/json"
 	"google.golang.org/protobuf/types/known/structpb"
-	"strings"
-	"testing"
-	"time"
 )
 
 func TestPublishedInputSchemaEnforcedAcrossAllRuntimeTransports(t *testing.T) {
@@ -96,7 +97,11 @@ func TestInvalidInputSchemaNeverActivatesPublishedManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	s.Manifests = store
 	m := testutil.Source(t, "ctx_wfa")
 	m.ContextID = "ctx_invalid_schema"

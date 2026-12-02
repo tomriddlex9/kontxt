@@ -8,19 +8,23 @@ import copy
 import json
 import time
 from collections import defaultdict
+from collections.abc import Callable
 
 import httpx
 from sqlalchemy import text
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.contexts import artifact_hash, context, document, put_document, version
 from app.auth import access_token, fail
+from app.config import Settings
 from app.contracts import validate
 from app.db import User, VersionRecord, audit
 from app.domain.outcomes import compare, coverage_complete, outcome_status
 from app.publishing import compile_manifest, register_manifest
+from app.types import JsonObject
 
 
-def coverage_identity(rule, manifest):
+def coverage_identity(rule: JsonObject, manifest: JsonObject) -> str:
     kp, revision = rule["kp"], rule.get("kp_version")
     if "@" in kp:
         kp, legacy_revision = kp.rsplit("@", 1)
@@ -41,14 +45,14 @@ def coverage_identity(rule, manifest):
     return f"{kp}@{revision}#{rule['id']}"
 
 
-def run_examples(factory, settings, actor_id, context_id, version_id, *, execution_id=None, expected_hash=None, progress=None):
+def run_examples(factory: sessionmaker[Session], settings: Settings, actor_id: str, context_id: str, version_id: str, *, execution_id: str | None = None, expected_hash: str | None = None, progress: Callable[[str, JsonObject], None] | None = None) -> JsonObject:
     with factory() as db:
         user = db.get(User, actor_id)
         if not user or not user.active:
             fail(403, "actor_inactive", "An active Context owner must run these examples")
         db.info["identity"] = {"app.user_id": user.id, "app.domains": ",".join(user.domains),
                                "app.is_admin": str("admin" in user.roles).lower()}
-        if db.bind.dialect.name == "postgresql":
+        if db.get_bind().dialect.name == "postgresql":
             for key, value in db.info["identity"].items():
                 db.execute(text("SELECT set_config(:key,:value,true)"), {"key":key,"value":value})
         row = context(db, context_id, user, edit=True)
@@ -62,7 +66,8 @@ def run_examples(factory, settings, actor_id, context_id, version_id, *, executi
                 saved = cached.document
                 if saved["contextId"] != context_id or saved["version"] != version_id or saved["artifactHash"] != fingerprint:
                     fail(409, "tests_stale", "This test execution does not match the current working copy")
-                return saved["result"]
+                result: JsonObject = saved["result"]
+                return result
         v = version(db, row, version_id, edit=True)
         examples = copy.deepcopy(v.assembly.get("examples", []))
         if not examples:
@@ -99,7 +104,8 @@ def run_examples(factory, settings, actor_id, context_id, version_id, *, executi
         from opentelemetry.propagate import inject
 
         inject(headers)
-        results, coverage = [], defaultdict(set)
+        results: list[JsonObject] = []
+        coverage: defaultdict[str, set[str]] = defaultdict(set)
         with httpx.Client(timeout=15) as client:
             for index, example in enumerate(examples):
                 inputs = copy.deepcopy(example["input"])

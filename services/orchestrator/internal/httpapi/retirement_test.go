@@ -3,18 +3,19 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"contextstudio/orchestrator/internal/delivery"
-	"contextstudio/orchestrator/internal/engine"
-	"contextstudio/orchestrator/internal/gateway"
-	"contextstudio/orchestrator/internal/identity"
-	"contextstudio/orchestrator/internal/rules"
-	"contextstudio/orchestrator/internal/testutil"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"contextstudio/orchestrator/internal/delivery"
+	"contextstudio/orchestrator/internal/engine"
+	"contextstudio/orchestrator/internal/gateway"
+	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/rules"
+	"contextstudio/orchestrator/internal/testutil"
 )
 
 func TestRetirementDurableAndCannotReload(t *testing.T) {
@@ -60,7 +61,11 @@ func TestRetirementDurableAndCannotReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	restarted := build()
 	if err = RestoreRetirements(restarted, store); err != nil {
 		t.Fatal(err)

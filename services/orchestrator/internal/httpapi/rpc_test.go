@@ -2,10 +2,10 @@ package httpapi
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,22 +15,70 @@ import (
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/manifest"
 	"contextstudio/orchestrator/internal/testutil"
-	"golang.org/x/net/http2"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-// Real HTTP/2 framing over net.Pipe exercises Connect/gRPC clients without
-// requiring a listening socket or weakening the desktop filesystem sandbox.
+// Real standard-library HTTP/2 framing over net.Pipe exercises RPC protocols
+// without requiring a listening socket or a deprecated HTTP/2 implementation.
+type pipeListener struct {
+	connections chan net.Conn
+	done        chan struct{}
+	once        sync.Once
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.connections:
+		return conn, nil
+	case <-l.done:
+		return nil, net.ErrClosed
+	}
+}
+func (l *pipeListener) Close() error   { l.once.Do(func() { close(l.done) }); return nil }
+func (l *pipeListener) Addr() net.Addr { return pipeAddress("runtime.test") }
+
+type pipeAddress string
+
+func (a pipeAddress) Network() string { return "pipe" }
+func (a pipeAddress) String() string  { return string(a) }
 func rpcHTTPClient(t *testing.T, h http.Handler) *http.Client {
 	t.Helper()
-	transport := &http2.Transport{AllowHTTP: true, DialTLSContext: func(ctx context.Context, network, address string, config *tls.Config) (net.Conn, error) {
-		client, server := net.Pipe()
-		go (&http2.Server{}).ServeConn(server, &http2.ServeConnOpts{Handler: h})
-		return client, nil
+	listener := &pipeListener{connections: make(chan net.Conn), done: make(chan struct{})}
+	serverProtocols := new(http.Protocols)
+	serverProtocols.SetHTTP1(true)
+	serverProtocols.SetUnencryptedHTTP2(true)
+	server := &http.Server{Handler: h, Protocols: serverProtocols, ReadHeaderTimeout: time.Second}
+	go func() {
+		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+			t.Error(err)
+		}
+	}()
+	clientProtocols := new(http.Protocols)
+	clientProtocols.SetUnencryptedHTTP2(true)
+	transport := &http.Transport{Protocols: clientProtocols, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		client, connection := net.Pipe()
+		select {
+		case listener.connections <- connection:
+			return client, nil
+		case <-ctx.Done():
+			_ = client.Close()
+			_ = connection.Close()
+			return nil, ctx.Err()
+		case <-listener.done:
+			_ = client.Close()
+			_ = connection.Close()
+			return nil, net.ErrClosed
+		}
 	}}
-	t.Cleanup(transport.CloseIdleConnections)
+	t.Cleanup(func() {
+		transport.CloseIdleConnections()
+		if err := server.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return &http.Client{Transport: transport, Timeout: 3 * time.Second}
 }
+
 func TestRuntimeRPCProtocolsSharePackagesAndPermissions(t *testing.T) {
 	for _, protocol := range []struct {
 		name    string
@@ -87,6 +135,7 @@ func TestRuntimeRPCProtocolsSharePackagesAndPermissions(t *testing.T) {
 		})
 	}
 }
+
 func TestRPCErrorsPreserveTransportMeaning(t *testing.T) {
 	for _, c := range []struct {
 		err  error

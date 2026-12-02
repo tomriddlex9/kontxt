@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, FastAPI
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,13 +10,14 @@ from app.application.contexts import document, put_document, validate_mappings
 from app.auth import fail, visible_domain
 from app.contracts import validate
 from app.db import ContextRecord, User, VersionRecord, audit
+from app.types import AddInbox, GetDb, GetUser, JsonObject
 
 
-def install_catalog_routes(app, get_db, get_user, add_inbox):
+def install_catalog_routes(app: FastAPI, get_db: GetDb, get_user: GetUser, add_inbox: AddInbox) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
-    def allowed(user, domain, owner_id=None):
+    def allowed(user: User, domain: str, owner_id: str | None=None) -> None:
         if not visible_domain(user, domain) or not (
             {"admin", "domain_admin"} & set(user.roles)
             or ("data_owner" in user.roles and owner_id in {None, user.id})
@@ -27,14 +28,14 @@ def install_catalog_routes(app, get_db, get_user, add_inbox):
                 "A data owner or domain administrator must maintain this catalog metadata",
             )
 
-    def product_write(body, db, user, product_id=None):
+    def product_write(body: JsonObject, db: Session, user: User, product_id: str | None=None) -> JsonObject:
         validate("DataProductWrite", body)
         if set(body) - {"product", "domain", "ownerId"}:
             fail(422, "invalid_catalog_request", "Provide product metadata, domain and its data owner")
         value = validate("DataProduct", body.get("product", {}))
         from app.application.catalog_views import mask_product
         value = mask_product({key: item for key, item in value.items() if key not in {"domain", "ownerId"}})
-        domain = validate("Domain", body.get("domain"))
+        domain: str = validate("Domain", body["domain"])
         existing = document(db, "dataProducts", product_id or value["id"])
         if product_id and (not existing or product_id != value["id"]):
             fail(404, "product_not_found", "This data product is unavailable")
@@ -96,7 +97,7 @@ def install_catalog_routes(app, get_db, get_user, add_inbox):
         return public_catalog(record)
 
     @app.get("/v1/data-products/{product_id}")
-    def product_detail(product_id: str, db: Db, user: CurrentUser):
+    def product_detail(product_id: str, db: Db, user: CurrentUser) -> JsonObject:
         record = document(db, "dataProducts", product_id)
         if not record or not visible_domain(user, record.domain):
             fail(404, "product_not_found", "This data product is unavailable")
@@ -104,20 +105,20 @@ def install_catalog_routes(app, get_db, get_user, add_inbox):
         return public_catalog(record)
 
     @app.post("/v1/data-products", status_code=201)
-    def create_product(body: dict, db: Db, user: CurrentUser):
+    def create_product(body: JsonObject, db: Db, user: CurrentUser) -> JsonObject:
         return product_write(body, db, user)
 
     @app.put("/v1/data-products/{product_id}")
-    def update_product(product_id: str, body: dict, db: Db, user: CurrentUser):
+    def update_product(product_id: str, body: JsonObject, db: Db, user: CurrentUser) -> JsonObject:
         return product_write(body, db, user, product_id)
 
-    def glossary_write(body, db, user, term_id=None):
+    def glossary_write(body: JsonObject, db: Session, user: User, term_id: str | None=None) -> JsonObject:
         validate("GlossaryWrite", body)
         if set(body) - {"term", "domain"}:
             fail(422, "invalid_glossary_request", "Provide a glossary term and its domain")
         value = validate("GlossaryTerm", body.get("term", {}))
         value = {key: item for key, item in value.items() if key not in {"domain", "ownerId"}}
-        domain = validate("Domain", body.get("domain"))
+        domain: str = validate("Domain", body["domain"])
         existing = document(db, "glossary", term_id or value["id"])
         allowed(user, domain)
         if term_id and (not existing or term_id != value["id"]):
@@ -146,9 +147,9 @@ def install_catalog_routes(app, get_db, get_user, add_inbox):
         return public_catalog(record)
 
     @app.post("/v1/glossary", status_code=201)
-    def create_term(body: dict, db: Db, user: CurrentUser):
+    def create_term(body: JsonObject, db: Db, user: CurrentUser) -> JsonObject:
         return glossary_write(body, db, user)
 
     @app.put("/v1/glossary/{term_id}")
-    def update_term(term_id: str, body: dict, db: Db, user: CurrentUser):
+    def update_term(term_id: str, body: JsonObject, db: Db, user: CurrentUser) -> JsonObject:
         return glossary_write(body, db, user, term_id)

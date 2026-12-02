@@ -4,15 +4,18 @@ import json
 import os
 
 import httpx
+from sqlalchemy.orm import Session
 
 from app.application.contexts import document, put_document
 from app.application.egress import accept_event, require_egress_enabled
 from app.auth import fail
+from app.config import Settings
 from app.contracts import validate
 from app.db import audit, now
+from app.types import AddInbox, JsonObject
 
 
-def egress_status(db):
+def egress_status(db: Session) -> JsonObject:
     state = document(db, "egress_sync", "snapshot")
     value = state.document if state else {}
     return {
@@ -22,7 +25,7 @@ def egress_status(db):
     }
 
 
-def reconcile(db, settings, add_inbox, actor="snapshot-reconciler"):
+def reconcile(db: Session, settings: Settings, add_inbox: AddInbox, actor: str = "snapshot-reconciler") -> JsonObject:
     require_egress_enabled(db)
     url = os.environ.get("EGRESS_SNAPSHOT_URL", "")
     if not url:
@@ -77,7 +80,7 @@ def reconcile(db, settings, add_inbox, actor="snapshot-reconciler"):
             result["status"]
         ]
         counts[key] += 1
-    value = {"lastReconcileAt": now(), "cursor": state.get("cursor", "")}
+    value: JsonObject = {"lastReconcileAt": now(), "cursor": state.get("cursor", "")}
     if not counts["quarantined"] and payload.get("nextSince"):
         value["cursor"] = payload["nextSince"]
     if counts["quarantined"]:

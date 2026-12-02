@@ -1,6 +1,8 @@
 """OTel setup with request-body/header capture deliberately disabled."""
 import os
+from typing import Any
 
+from fastapi import FastAPI
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -8,10 +10,10 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-_provider = None
+_provider: TracerProvider | None = None
 
 
-def configure_provider(environment, service_name="studio-api"):
+def configure_provider(environment: str, service_name: str = "studio-api") -> TracerProvider:
     global _provider
     if _provider is None:
         _provider = TracerProvider(resource=Resource.create({
@@ -24,10 +26,10 @@ def configure_provider(environment, service_name="studio-api"):
     return _provider
 
 
-def configure(app, environment):
+def configure(app: FastAPI, environment: str) -> None:
     configure_provider(environment)
 
-    def safe_request(span, scope):
+    def safe_request(span: trace.Span, scope: dict[str, Any]) -> None:
         if span and span.is_recording():
             # Query parameters may contain a question. Never include them in telemetry.
             path = scope.get("path", "/")
@@ -42,7 +44,7 @@ def configure(app, environment):
         http_capture_headers_sanitize_fields=["authorization", "cookie", "set-cookie", ".*token.*", ".*secret.*"])
 
 
-def correlation():
+def correlation() -> dict[str, str]:
     context = trace.get_current_span().get_span_context()
     return ({"trace_id": format(context.trace_id, '032x'), "span_id": format(context.span_id, '016x')}
             if context.is_valid else {})

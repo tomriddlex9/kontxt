@@ -8,6 +8,10 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
+        default: "bg-ink text-white hover:bg-ink/85",
+        destructive: "bg-bad text-white hover:bg-bad/90",
+        outline: "border border-line bg-raised text-ink hover:bg-surface",
+        link: "text-ink underline-offset-4 hover:underline",
         primary: "bg-ink text-white hover:bg-ink/85",
         secondary:
           "border border-line bg-raised text-ink hover:border-line-strong hover:bg-surface",
@@ -17,6 +21,9 @@ export const buttonVariants = cva(
           "border border-line bg-raised text-bad hover:border-bad/40 hover:bg-bad-wash",
       },
       size: {
+        default: "h-8 rounded-md px-3 text-[13px]",
+        "icon-sm": "size-7 rounded-md",
+        "icon-lg": "size-10 rounded-lg",
         sm: "h-7 rounded-md px-2.5 text-[13px]",
         md: "h-8 rounded-md px-3 text-[13px]",
         lg: "h-10 rounded-lg px-4 text-sm",

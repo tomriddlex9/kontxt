@@ -39,6 +39,7 @@ func (p Principal) HasRole(roles ...string) bool {
 	}
 	return false
 }
+
 func (p Principal) HasDomain(domain string) bool {
 	for _, d := range p.Domains {
 		if d == domain {
@@ -47,9 +48,11 @@ func (p Principal) HasDomain(domain string) bool {
 	}
 	return false
 }
+
 func (p Principal) CanPreview() bool {
 	return p.HasRole("admin", "domain_admin", "context_owner", "reviewer")
 }
+
 func LoadPublicKey(path string) (ed25519.PublicKey, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -69,6 +72,7 @@ func LoadPublicKey(path string) (ed25519.PublicKey, error) {
 	}
 	return key, nil
 }
+
 func VerifyCompact(token string, key ed25519.PublicKey, kid string) (map[string]any, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 || len(key) != ed25519.PublicKeySize {
@@ -102,6 +106,7 @@ func VerifyCompact(token string, key ed25519.PublicKey, kid string) (map[string]
 	}
 	return claims, nil
 }
+
 func VerifyAccess(token string, key ed25519.PublicKey, now time.Time) (Principal, error) {
 	var p Principal
 	c, err := VerifyCompact(token, key, "local-access")
@@ -164,6 +169,7 @@ func Contains(values []string, value string) bool {
 	}
 	return false
 }
+
 func (p Principal) CanUseEmployee(id string) bool {
 	if p.IsMachine() {
 		return p.MachineAuthorized && Contains(p.EmployeeIDs, id)

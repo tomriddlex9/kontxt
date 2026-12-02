@@ -72,6 +72,7 @@ func New(timeout, ttl time.Duration, sources ...Source) *Gateway {
 	g.testDefaults = true
 	return g
 }
+
 func NewWithTestSources(timeout, ttl time.Duration, live, test []Source) *Gateway {
 	authz, err := policy.New()
 	if err != nil {
@@ -99,6 +100,7 @@ func copyFields(row map[string]any, fields []string) map[string]any {
 	}
 	return out
 }
+
 func (g *Gateway) FetchAll(ctx context.Context, ids []string, req Request) []Result {
 	out := make([]Result, len(ids))
 	var wg sync.WaitGroup
@@ -235,6 +237,7 @@ func (m *MemorySource) Fetch(ctx context.Context, id string) (map[string]any, er
 	}
 	return row, nil
 }
+
 func LoadDir(dir string) ([]Source, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
@@ -275,10 +278,12 @@ func (g *Gateway) SetMaxStaleness(config map[string]time.Duration) error {
 	return nil
 }
 
-var dataReads, _ = otel.Meter("contextstudio/data-gateway").Int64Counter("context.data.reads")
-var dataCacheHits, _ = otel.Meter("contextstudio/data-gateway").Int64Counter("context.data.cache_hits")
-var dataLatency, _ = otel.Meter("contextstudio/data-gateway").Float64Histogram("context.data.read_ms")
-var dataFreshness, _ = otel.Meter("contextstudio/data-gateway").Float64Histogram("context.data.freshness_seconds")
+var (
+	dataReads, _     = otel.Meter("contextstudio/data-gateway").Int64Counter("context.data.reads")
+	dataCacheHits, _ = otel.Meter("contextstudio/data-gateway").Int64Counter("context.data.cache_hits")
+	dataLatency, _   = otel.Meter("contextstudio/data-gateway").Float64Histogram("context.data.read_ms")
+	dataFreshness, _ = otel.Meter("contextstudio/data-gateway").Float64Histogram("context.data.freshness_seconds")
+)
 
 // A connector that fails to honor cancellation cannot hold the response open or
 // create unbounded leaked workers. Stuck workers retain one of 32 permits.

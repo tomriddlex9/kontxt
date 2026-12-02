@@ -1,6 +1,6 @@
 """Strict HTTP request models; domain documents use canonical generated schemas."""
 
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -44,7 +44,7 @@ class CloneBody(StrictModel):
 
     @field_validator("name", "question", mode="before")
     @classmethod
-    def non_null_text(cls, value):
+    def non_null_text(cls: type[Self], value: object) -> object:
         if value is None:
             raise ValueError("Provided clone text cannot be null")
         return value

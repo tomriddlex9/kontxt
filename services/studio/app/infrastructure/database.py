@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
 
@@ -26,7 +27,10 @@ from sqlalchemy import (
     select,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, SessionTransaction, mapped_column, sessionmaker
+
+from app.config import Settings
 
 
 def now() -> str:
@@ -159,7 +163,7 @@ class AuditEvent(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
-def database(url: str):
+def database(url: str) -> tuple[Engine, sessionmaker[Session]]:
     options = {"check_same_thread": False} if url.startswith("sqlite") else {}
     engine = create_engine(url, pool_pre_ping=True, connect_args=options)
     if url in {"sqlite://", "sqlite:///:memory:"}:
@@ -170,13 +174,13 @@ def database(url: str):
 
 
 @event.listens_for(Session, "after_begin")
-def set_transaction_identity(session, _transaction, connection):
+def set_transaction_identity(session: Session, _transaction: SessionTransaction, connection: Connection) -> None:
     if connection.dialect.name == "postgresql":
         for key, value in session.info.get("identity", {}).items():
             connection.execute(text("SELECT set_config(:key, :value, true)"), {"key": key, "value": value})
 
 
-def migrate(settings):
+def migrate(settings: Settings) -> None:
     from app.config import ROOT
 
     engine, _ = database(settings.database_url)
@@ -188,7 +192,7 @@ def migrate(settings):
     # Raw psycopg accepts SQL function bodies and multiple statements without
     # splitting on semicolons, which would corrupt trigger definitions.
     with engine.raw_connection() as raw:
-        with raw.cursor() as cursor:
+        with closing(raw.cursor()) as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(1953719669)")
             cursor.execute(
                 "CREATE TABLE IF NOT EXISTS studio_schema_migration (name text PRIMARY KEY, checksum text NOT NULL)"
@@ -210,7 +214,7 @@ def migrate(settings):
         raw.commit()
 
 
-def audit(db: Session, actor: str, action: str, object_ref: str, domain: str, detail: dict | None = None):
+def audit(db: Session, actor: str, action: str, object_ref: str, domain: str, detail: dict[str, Any] | None = None) -> AuditEvent:
     # Serialize the chain head across processes. Audit and state commit together.
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(1953719668)"))

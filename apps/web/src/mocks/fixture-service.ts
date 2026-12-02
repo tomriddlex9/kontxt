@@ -6,6 +6,7 @@ import { http, HttpResponse } from "msw";
 import { projectAssemblyPatch } from "@/lib/api/assembly-patch";
 import { z } from "zod";
 import seed from "./fixtures/demo.json";
+import { recordedManifest } from "./recorded-manifests";
 import {
   ContextSchema,
   KpSchema,
@@ -1112,11 +1113,30 @@ export const fixtureServiceHandlers = [
           return response(context);
         }
       }
-      if (path.endsWith("/manifest"))
-        return fail(
-          "This recorded fixture version has no signed published Manifest. Use integrated services for signed artifacts.",
-          404,
+      if (path.endsWith("/manifest")) {
+        if (
+          !manager(user) ||
+          (!user.roles.includes("admin") &&
+            !user.domains.includes(context.domain))
+        )
+          return fail(
+            "A scoped design role is required to inspect a Manifest.",
+            403,
+          );
+        const match = /^contexts\/[^/]+\/versions\/([^/]+)\/manifest$/.exec(
+          path,
         );
+        const manifest =
+          method === "GET" && match
+            ? recordedManifest(context, match[1])
+            : null;
+        return manifest
+          ? response(manifest)
+          : fail(
+              "This version has no recorded signed fixture artifact. Use integrated services for new publications.",
+              404,
+            );
+      }
 
       if (path.includes("/access/") && path.endsWith(":decide")) {
         if (!user.roles.includes("data_owner"))

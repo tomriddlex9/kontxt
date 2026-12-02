@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 from functools import lru_cache
+from typing import Any, cast
 
 from jsonschema import Draft202012Validator, ValidationError
 
@@ -12,13 +13,13 @@ from app.config import ROOT
 
 
 @lru_cache(maxsize=1)
-def schema() -> dict:
-    return json.loads((ROOT / "packages/contracts/schemas/models.schema.json").read_text())
+def schema() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads((ROOT / "packages/contracts/schemas/models.schema.json").read_text()))
 
 
-def validate(name: str, value):
+def validate[T](name: str, value: T) -> T:
     definition = {"$ref": f"#/$defs/{name}", "$defs": schema()["$defs"]}
-    def finite(item):
+    def finite(item: object) -> None:
         if isinstance(item, float) and not math.isfinite(item):
             fail(422, "invalid_number", "Numeric values must be finite JSON numbers")
         if isinstance(item, dict):
@@ -36,7 +37,7 @@ def validate(name: str, value):
     return value
 
 
-def validate_field(name: str, field: str, value):
+def validate_field[T](name: str, field: str, value: T) -> T:
     definition = {"$ref": f"#/$defs/{name}/properties/{field}", "$defs": schema()["$defs"]}
     try:
         Draft202012Validator(definition).validate(value)

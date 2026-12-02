@@ -1,17 +1,18 @@
 package httpapi
 
 import (
-	"connectrpc.com/connect"
 	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
 	contextv1 "contextstudio/contracts/rpc/contextstudio/v1"
 	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/testutil"
-	"encoding/json"
 	"google.golang.org/protobuf/types/known/structpb"
-	"net/http"
-	"testing"
-	"time"
 )
 
 func TestPreviewAsAttenuatesRESTAndRPCWithoutChangingActor(t *testing.T) {
@@ -72,6 +73,7 @@ func TestPreviewAsAttenuatesRESTAndRPCWithoutChangingActor(t *testing.T) {
 		t.Fatal("nonattenuated preview token accepted")
 	}
 }
+
 func TestAskerNamedPersonCannotBeSilentlyOverridden(t *testing.T) {
 	h, key := fixtureServer(t)
 	token := testutil.Token(t, key, "local-access", map[string]any{"iss": "context-studio", "aud": "context-runtime", "sub": "priya", "employee_id": "E1042", "roles": []string{"asker"}, "domains": []string{"HR"}, "exp": time.Now().Add(time.Minute).Unix()})

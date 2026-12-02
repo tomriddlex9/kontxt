@@ -1,8 +1,13 @@
 package httpapi
 
 import (
-	"connectrpc.com/connect"
 	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
 	contracts "contextstudio/contracts"
 	contextv1 "contextstudio/contracts/rpc/contextstudio/v1"
 	"contextstudio/contracts/rpc/contextstudio/v1/contextstudiov1connect"
@@ -11,11 +16,7 @@ import (
 	"contextstudio/orchestrator/internal/policy"
 	"contextstudio/orchestrator/internal/principals"
 	"contextstudio/orchestrator/internal/testutil"
-	"crypto/ed25519"
-	"encoding/json"
 	"google.golang.org/protobuf/types/known/structpb"
-	"testing"
-	"time"
 )
 
 func machineService(t *testing.T) (*Server, ed25519.PrivateKey, contracts.MachinePrincipalGrant) {
@@ -25,7 +26,11 @@ func machineService(t *testing.T) (*Server, ed25519.PrivateKey, contracts.Machin
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	r, e := principals.Open(store)
 	if e != nil {
 		t.Fatal(e)
@@ -48,12 +53,15 @@ func machineService(t *testing.T) (*Server, ed25519.PrivateKey, contracts.Machin
 	}
 	return s, key, g
 }
+
 func machineToken(t *testing.T, key ed25519.PrivateKey, g contracts.MachinePrincipalGrant) string {
 	return testutil.Token(t, key, "local-access", map[string]any{"iss": "context-studio", "aud": "context-runtime", "sub": g.Id, "caller_kind": g.Kind, "roles": []string{}, "domains": g.Domains, "allowed_contexts": g.AllowedContexts, "employee_ids": g.EmployeeIds, "grant_version": g.GrantVersion, "exp": time.Now().Add(5 * time.Minute).Unix()})
 }
+
 func machineInputs() map[string]any {
 	return map[string]any{"days": 5., "start_date": time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02"), "abroad_days": 10., "destination": "Dubai"}
 }
+
 func TestMachineRESTAndRPCScopesAndRotation(t *testing.T) {
 	s, key, g := machineService(t)
 	token := machineToken(t, key, g)
@@ -108,6 +116,7 @@ func TestMachineRESTAndRPCScopesAndRotation(t *testing.T) {
 		t.Fatal("disabled client accepted")
 	}
 }
+
 func TestMachineMCPExplicitEmployeeTransport(t *testing.T) {
 	s, key, g := machineService(t)
 	token := machineToken(t, key, g)
@@ -174,6 +183,7 @@ func TestMachineMCPExplicitEmployeeTransport(t *testing.T) {
 		t.Fatal("MCP unauthorized employee accepted")
 	}
 }
+
 func TestMachineRequiresNamedCallerAndExplicitFieldGrants(t *testing.T) {
 	s, key, g := machineService(t)
 	for _, c := range []struct {
@@ -272,7 +282,11 @@ func TestSensitiveOutputRejectionHasStablePublicCode(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer store.Close()
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	s.Manifests = store
 	m := testutil.Source(t, "ctx_pl_elig")
 	m.ContextID = "ctx_sensitive_output"
@@ -286,7 +300,7 @@ func TestSensitiveOutputRejectionHasStablePublicCode(t *testing.T) {
 	w := requestHTTP(s.Routes(), "/v1/manifests", s.InternalToken, testutil.Sign(t, m, key))
 	var failure map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &failure)
-	if w.Code != 422 || failure["code"] != "sensitive_output_restricted" || failure["message"] != engine.ErrSensitiveOutput.Error() {
+	if w.Code != 422 || failure["code"] != "sensitive_output_restricted" || failure["message"] != engine.SensitiveOutputMessage {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }

@@ -2,8 +2,9 @@ package engine
 
 import (
 	"bytes"
-	contracts "contextstudio/contracts"
 	"encoding/json"
+
+	contracts "contextstudio/contracts"
 )
 
 // MarshalJSON maps the internal evaluation result through the generated public

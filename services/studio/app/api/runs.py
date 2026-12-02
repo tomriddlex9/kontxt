@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, FastAPI, Request
 from sqlalchemy.orm import Session
 
 from app.api.models import FeedbackBody, RunCallbackBody
@@ -17,6 +17,7 @@ from app.application.read_models import get_run_record, run_list
 from app.auth import (
     fail,
 )
+from app.config import Settings
 from app.contracts import validate
 from app.db import (
     ContextRecord,
@@ -26,19 +27,20 @@ from app.db import (
     audit,
     now,
 )
+from app.types import GetDb, GetUser, Internal, JsonObject
 
 
-def install_runs_routes(app, settings, get_db, get_user, internal):
+def install_runs_routes(app: FastAPI, settings: Settings, get_db: GetDb, get_user: GetUser, internal: Internal) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
     @app.get("/v1/runs")
-    def get_runs(db: Db, user: CurrentUser):
+    def get_runs(db: Db, user: CurrentUser) -> list[JsonObject]:
         return run_list(db, user)
 
     @app.post("/v1/runs", status_code=201)
-    def persist_run(body: RunCallbackBody, request: Request, db: Db):
-        body = body.model_dump()
+    def persist_run(request_body: RunCallbackBody, request: Request, db: Db) -> JsonObject:
+        body = request_body.model_dump()
         internal(request, db)
         package = validate("ContextPackage", body.get("package", {}))
         principal = db.get(PrincipalRecord, body.get("callerId", ""))
@@ -133,11 +135,11 @@ def install_runs_routes(app, settings, get_db, get_user, internal):
         return result
 
     @app.get("/v1/runs/{run_id}")
-    def get_run(run_id: str, db: Db, user: CurrentUser):
-        return get_run_record(db, run_id, user).document["package"]
+    def get_run(run_id: str, db: Db, user: CurrentUser) -> JsonObject:
+        return validate("ContextPackage", get_run_record(db, run_id, user).document["package"])
 
     @app.post("/v1/runs/{run_id}/feedback", status_code=201)
-    def feedback(run_id: str, body: FeedbackBody, db: Db, user: CurrentUser):
+    def feedback(run_id: str, body: FeedbackBody, db: Db, user: CurrentUser) -> JsonObject:
         run = get_run_record(db, run_id, user)
         row = context(db, run.context_id, user)
         item = add_inbox(
@@ -171,7 +173,7 @@ def install_runs_routes(app, settings, get_db, get_user, internal):
         return item
 
     @app.post("/v1/runs/{run_id}/subscribe", status_code=201)
-    def subscribe(run_id: str, db: Db, user: CurrentUser):
+    def subscribe(run_id: str, db: Db, user: CurrentUser) -> JsonObject:
         run = get_run_record(db, run_id, user)
         if not run.document["package"]["missing"]:
             fail(422, "no_missing_facts", "This answer has no missing facts to watch")

@@ -2,15 +2,16 @@
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
 
 from app.db import DocumentRecord, RunRecord, audit
 
 
-def prune_runs(db, retention_days=90, *, at=None, batch_size=1000):
+def prune_runs(db: Session, retention_days: int = 90, *, at: datetime | None = None, batch_size: int = 1000) -> dict[str, int | bool]:
     if not 1 <= retention_days <= 3650 or not 1 <= batch_size <= 1000:
         raise ValueError("Retention must be 1..3650 days and batches at most 1000")
     cutoff = ((at or datetime.now(UTC)) - timedelta(days=retention_days)).isoformat()
-    protected = set()
+    protected: set[str] = set()
     for record in db.scalars(select(DocumentRecord).where(DocumentRecord.kind.in_(
         ["exceptions", "subscriptions", "feedback"]
     ))):
@@ -19,7 +20,7 @@ def prune_runs(db, retention_days=90, *, at=None, batch_size=1000):
                   or (record.kind == "subscriptions" and value.get("status") == "active")
                   or (record.kind == "feedback" and value.get("status") == "open"))
         if active:
-            protected.update(value.get(key) for key in ["runId", "lastRunId", "resolvedRunId"] if value.get(key))
+            protected.update(value[key] for key in ["runId", "lastRunId", "resolvedRunId"] if value.get(key))
     query = select(RunRecord).where(RunRecord.created_at < cutoff)
     if protected:
         query = query.where(RunRecord.id.not_in(protected))

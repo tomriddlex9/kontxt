@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { ContextCard } from "./context-card";
-import { contextFixture } from "@/test/workspace-fixture";
+import lifecycle from "@/mocks/fixtures/lifecycle.json";
+import { ContextSchema } from "@/lib/contracts/schemas";
+import type { ContextState } from "@/lib/contracts/models";
+const lifecycleContext = (state: ContextState) =>
+  ContextSchema.parse(
+    lifecycle.contexts.find((context) => context.state === state),
+  );
+const contextFixture = lifecycleContext("draft");
 const meta = {
   title: "Context/Card",
   component: ContextCard,
@@ -12,20 +19,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Draft: Story = {};
+export const Suggested: Story = {
+  args: { context: lifecycleContext("suggested") },
+};
 export const Live: Story = {
-  args: { context: { ...contextFixture, state: "live" } },
+  args: { context: lifecycleContext("live") },
 };
 export const AwaitingApproval: Story = {
-  args: { context: { ...contextFixture, state: "in_review" } },
+  args: { context: lifecycleContext("in_review") },
 };
 export const NeedsAttention: Story = {
   args: {
-    context: {
-      ...contextFixture,
-      state: "needs_attention",
-      needsAttention:
-        "Review a new source version before changing this Context.",
-    },
+    context: lifecycleContext("needs_attention"),
   },
 };
 export const PartialSources: Story = {
@@ -36,8 +41,8 @@ export const NoRecordedAnswers: Story = {
 };
 
 export const Expiring: Story = {
-  args: { context: { ...contextFixture, state: "expiring" } },
+  args: { context: lifecycleContext("expiring") },
 };
 export const Retired: Story = {
-  args: { context: { ...contextFixture, state: "retired" } },
+  args: { context: lifecycleContext("retired") },
 };

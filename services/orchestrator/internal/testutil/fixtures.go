@@ -2,7 +2,6 @@
 package testutil
 
 import (
-	"contextstudio/orchestrator/internal/manifest"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -13,6 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"contextstudio/orchestrator/internal/manifest"
 )
 
 func Source(t testing.TB, name string) manifest.Manifest {
@@ -28,6 +29,7 @@ func Source(t testing.TB, name string) manifest.Manifest {
 	}
 	return m
 }
+
 func Key(t testing.TB) (ed25519.PublicKey, ed25519.PrivateKey) {
 	t.Helper()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -36,6 +38,7 @@ func Key(t testing.TB) (ed25519.PublicKey, ed25519.PrivateKey) {
 	}
 	return pub, priv
 }
+
 func Token(t testing.TB, key ed25519.PrivateKey, kid string, claims any) string {
 	t.Helper()
 	header, _ := json.Marshal(map[string]string{"alg": "EdDSA", "typ": "JWT", "kid": kid})
@@ -46,6 +49,7 @@ func Token(t testing.TB, key ed25519.PrivateKey, kid string, claims any) string 
 	body := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload)
 	return body + "." + base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, []byte(body)))
 }
+
 func Sign(t testing.TB, m manifest.Manifest, key ed25519.PrivateKey) manifest.Manifest {
 	t.Helper()
 	body, err := m.Body()

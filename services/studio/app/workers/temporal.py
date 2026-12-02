@@ -8,8 +8,10 @@ import copy
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from typing import Protocol
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
 from temporalio.client import Client
 from temporalio.common import WorkflowIDConflictPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
@@ -18,6 +20,7 @@ from temporalio.worker import Worker
 from app.config import Settings
 from app.db import DocumentRecord, database, now
 from app.telemetry import logger
+from app.types import JsonObject
 from app.workflows.activities import (
     approval_status,
     complete_assembly,
@@ -50,12 +53,16 @@ from app.workflows.jobs import snapshot_job
 TASK_QUEUE = "context-studio-assembly"
 
 
+class QueuedWorkflow(Protocol):
+    async def run(self, job: JsonObject) -> JsonObject: ...
+
+
 class OutboxRelay:
-    def __init__(self, session_factory):
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self.sessions = session_factory
         self.log = logger()
 
-    def pending(self):
+    def pending(self) -> list[JsonObject]:
         with self.sessions.begin() as db:
             trusted(db)
             result = []
@@ -73,24 +80,24 @@ class OutboxRelay:
                 result.append(item)
             return result
 
-    def dispatched(self, record_id, workflow_id):
+    def dispatched(self, record_id: str, workflow_id: str) -> None:
         with self.sessions.begin() as db:
             trusted(db)
             row = db.scalar(select(DocumentRecord).where(DocumentRecord.id == record_id).with_for_update())
             if row and row.document.get("status") == "pending":
                 row.document = {**row.document, "status": "dispatched", "workflowId": workflow_id, "dispatchedAt": now()}
 
-    async def dispatch_once(self, client):
+    async def dispatch_once(self, client: Client) -> int:
         dispatched = 0
         for item in await asyncio.to_thread(self.pending):
-            workflows = {"agent.run": AgentWorkflow.run, "context.assemble": AssembleContext.run,
-                         "egress.applied": EgressWorkflow.run, "publication.deliver": PublicationWorkflow.run, "retirement.deliver": RetirementWorkflow.run, "approval.wait": ApprovalWorkflow.run, "tests.run": TestWorkflow.run}
-            workflow = workflows.get(item.get("type"))
+            workflows: dict[str, type[QueuedWorkflow]] = {"agent.run": AgentWorkflow, "context.assemble": AssembleContext,
+                         "egress.applied": EgressWorkflow, "publication.deliver": PublicationWorkflow, "retirement.deliver": RetirementWorkflow, "approval.wait": ApprovalWorkflow, "tests.run": TestWorkflow}
+            workflow = workflows.get(item.get("type", ""))
             if workflow is None:
                 self.log.warning("outbox.unknown_type", extra={"error_type": "unsupported_outbox_type"})
                 continue
             try:
-                await client.start_workflow(workflow, snapshot_job(item), id=item["workflowId"],
+                await client.start_workflow(workflow.run, snapshot_job(item), id=item["workflowId"],
                     task_queue=TASK_QUEUE, id_reuse_policy=WorkflowIDReusePolicy.REJECT_DUPLICATE,
                     id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
                     execution_timeout=timedelta(days=91 if item.get("type") == "approval.wait" else 7))
@@ -101,7 +108,7 @@ class OutboxRelay:
         return dispatched
 
 
-async def main():
+async def main() -> None:
     settings = Settings.from_env()
     if not os.environ.get("TEMPORAL_ADDRESS"):
         raise RuntimeError("TEMPORAL_ADDRESS is required; workflows never silently execute in memory")

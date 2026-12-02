@@ -4,8 +4,9 @@ package rules
 
 import (
 	"fmt"
-	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
 	"reflect"
+
+	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
 
 	"github.com/google/cel-go/cel"
 	"github.com/google/cel-go/common/ast"
@@ -49,7 +50,11 @@ func (c *celCompiler) Compile(expr string) (Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &celProgram{prg: prg, accesses: expressionAccesses(ast.Expr())}, nil
+	checked, err := cel.AstToCheckedExpr(ast)
+	if err != nil {
+		return nil, err
+	}
+	return &celProgram{prg: prg, accesses: expressionAccesses(checked.GetExpr())}, nil
 }
 
 func (p *celProgram) EvalValue(v Vars) (any, error) {
@@ -67,6 +72,7 @@ func (p *celProgram) EvalValue(v Vars) (any, error) {
 	}
 	return value, nil
 }
+
 func (p *celProgram) Eval(v Vars) (bool, error) {
 	out, err := p.EvalValue(v)
 	if err != nil {

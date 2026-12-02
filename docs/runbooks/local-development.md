@@ -71,3 +71,11 @@ To roll back behavior, create a new working version using the desired earlier ru
 The worker runs a daily saved-run retention job, defaulting to 90 days (`RUN_RETENTION_DAYS`, 1–3650). Active missing-fact evidence, subscriptions and unresolved feedback protect referenced runs. Deletions append aggregate audit evidence; audit records and approved versions are preserved. Set an appropriate retention policy before connecting real data.
 
 Operational checks run every five minutes and deduplicate Inbox alerts per hour. They use recorded live runs for Can't decide rate and p95, distinguish connector failure from expected missing data, check retired pinned policies, and measure verified event delivery lag from signed timestamps. Local Inbox delivery is the configured channel; external notification delivery is deferred.
+
+## Request quotas and body limits
+
+Studio business APIs and `/v1/auth/me`, and Go REST/RPC/MCP, use verified human subjects for their process-local quotas. Defaults are 100 requests/second with burst 200; set `HUMAN_RATE_LIMIT_PER_SECOND` (1..1000) and `HUMAN_RATE_BURST` (1..2000) in `.env` before restarting. Sessions, token refresh and Preview do not create a fresh actor quota. Authenticated logout/password change remain available for security recovery. Failed login has its separate credential-attempt throttle.
+
+Go machine calls and direct Studio machine history use current registered client limits; rotating credentials does not replenish Studio's bucket. A rate refusal is 429 (RPC resource exhausted); Studio includes Retry-After. Stores are bounded to 10,000 hashed identity entries with idle reclamation, and fail closed at capacity. Multiple production replicas require shared enforcement; local process scope is deliberate. Internal worker callbacks use their separate service authority.
+
+Studio measures actual incoming bytes before JSON parsing, including chunked or headerless bodies, and caps them at 2 MB. Signed egress and token exchange retain their smaller endpoint limits. Declared-length and streamed-size refusals include the usual correlation/security headers without logging request content.

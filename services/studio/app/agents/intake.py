@@ -35,7 +35,7 @@ class IntakeAgent(Agent):
 
     def run(self, context: dict[str, Any]) -> list[Proposal]:
         kp: KpVersion = context["kp"]
-        terms: dict[str, dict] = {}
+        terms: dict[str, dict[str, str]] = {}
         for info in kp.business_info:
             # "Employee service tenure and employment type" -> two terms
             for part in re.split(r"\s+and\s+(?=[a-z])", info):

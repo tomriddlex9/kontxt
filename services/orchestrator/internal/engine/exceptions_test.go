@@ -2,11 +2,12 @@ package engine_test
 
 import (
 	"context"
-	"contextstudio/orchestrator/internal/manifest"
-	"contextstudio/orchestrator/internal/testutil"
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"contextstudio/orchestrator/internal/manifest"
+	"contextstudio/orchestrator/internal/testutil"
 )
 
 func TestExplicitExceptionSemantics(t *testing.T) {
@@ -95,6 +96,7 @@ func TestAllowCannotOverrideUnknownFacts(t *testing.T) {
 		t.Fatal("unknown rule was labeled overridden")
 	}
 }
+
 func TestInvalidExceptionContractsRejected(t *testing.T) {
 	for _, c := range []struct {
 		name      string

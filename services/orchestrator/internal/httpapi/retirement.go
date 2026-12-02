@@ -1,14 +1,15 @@
 package httpapi
 
 import (
-	"contextstudio/orchestrator/internal/delivery"
-	"contextstudio/orchestrator/internal/engine"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
 	"strings"
+
+	"contextstudio/orchestrator/internal/delivery"
+	"contextstudio/orchestrator/internal/engine"
 )
 
 var contextIDRE = regexp.MustCompile(`^ctx_[a-z0-9_]{1,80}$`)
@@ -35,6 +36,7 @@ func RestoreRetirements(e *engine.Engine, store *delivery.Store) error {
 	}
 	return nil
 }
+
 func (s *Server) retire(w http.ResponseWriter, r *http.Request) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || s.InternalToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(s.InternalToken)) != 1 {

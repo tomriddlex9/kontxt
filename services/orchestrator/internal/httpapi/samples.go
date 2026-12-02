@@ -1,12 +1,13 @@
 package httpapi
 
 import (
-	contracts "contextstudio/contracts"
-	"contextstudio/orchestrator/internal/engine"
 	"crypto/subtle"
 	"errors"
 	"net/http"
 	"strings"
+
+	contracts "contextstudio/contracts"
+	"contextstudio/orchestrator/internal/engine"
 )
 
 func (s *Server) mappingSample(w http.ResponseWriter, r *http.Request) {

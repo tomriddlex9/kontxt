@@ -6,6 +6,8 @@ x-studio: &studio
     dockerfile: services/studio/Dockerfile
   environment: &studio-env
     APP_ENV: development
+    HUMAN_RATE_LIMIT_PER_SECOND: ${HUMAN_RATE_LIMIT_PER_SECOND:-100}
+    HUMAN_RATE_BURST: ${HUMAN_RATE_BURST:-200}
     DATABASE_URL: postgresql+psycopg://studio_app:studio-app-local-only@postgres:5432/context_studio
     REDIS_URL: redis://valkey:6379/0
     ORCHESTRATOR_URL: http://orchestrator:8080
@@ -164,6 +166,8 @@ services:
       ACCESS_PUBLIC_KEY_FILE: /keys/access-public.pem
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       STUDIO_API_URL: http://studio:8000
+      HUMAN_RATE_LIMIT_PER_SECOND: ${HUMAN_RATE_LIMIT_PER_SECOND:-100}
+      HUMAN_RATE_BURST: ${HUMAN_RATE_BURST:-200}
     volumes:
       - ../.local/keys/access-public.pem:/keys/access-public.pem:ro
       - ../.local/keys/manifest-public.pem:/keys/manifest-public.pem:ro

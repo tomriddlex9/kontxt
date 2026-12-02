@@ -4,13 +4,14 @@ package engine_test
 
 import (
 	"context"
+	"errors"
+	"testing"
+	"time"
+
 	"contextstudio/orchestrator/internal/engine"
 	"contextstudio/orchestrator/internal/gateway"
 	"contextstudio/orchestrator/internal/rules"
 	"contextstudio/orchestrator/internal/testutil"
-	"errors"
-	"testing"
-	"time"
 )
 
 func TestSensitiveFactsAndQuestionInputsRedactAfterEvaluation(t *testing.T) {
@@ -42,6 +43,7 @@ func TestSensitiveFactsAndQuestionInputsRedactAfterEvaluation(t *testing.T) {
 		t.Fatal("question input was not detached and redacted")
 	}
 }
+
 func TestSensitiveOutputUsesAST(t *testing.T) {
 	for _, c := range []struct {
 		expr    string
@@ -79,6 +81,7 @@ func (failingSource) ID() string { return "device" }
 func (failingSource) Fetch(context.Context, string) (map[string]any, error) {
 	return nil, errors.New("private connector diagnostic")
 }
+
 func TestSourceFailureIsErrorAndMissingFactIsNotOutage(t *testing.T) {
 	pub, key := testutil.Key(t)
 	sources, _ := gateway.LoadDir("../../testdata")

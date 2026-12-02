@@ -2,19 +2,20 @@ package engine
 
 import (
 	"context"
-	"contextstudio/orchestrator/internal/gateway"
-	"contextstudio/orchestrator/internal/identity"
-	"contextstudio/orchestrator/internal/rules"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
+
+	"contextstudio/orchestrator/internal/gateway"
+	"contextstudio/orchestrator/internal/identity"
+	"contextstudio/orchestrator/internal/rules"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
-	"strings"
-	"time"
 )
 
 func randomID(n int) string {
@@ -24,9 +25,11 @@ func randomID(n int) string {
 	}
 	return hex.EncodeToString(b)
 }
+
 func (e *Engine) Run(ctx context.Context, id string, req Request, principal identity.Principal) (*Result, error) {
 	return e.run(ctx, id, req, principal, 0, map[string]bool{})
 }
+
 func (e *Engine) run(ctx context.Context, id string, req Request, principal identity.Principal, depth int, path map[string]bool) (result *Result, runErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -168,9 +171,10 @@ func (e *Engine) run(ctx context.Context, id string, req Request, principal iden
 		}
 	}
 	detail := "Authorized fields fetched in parallel"
-	if status == "error" {
+	switch status {
+	case "error":
 		detail = "One or more sources failed; required facts unavailable"
-	} else if status == "warn" {
+	case "warn":
 		detail = "One or more expected records were absent"
 	}
 	mark(5, "Fetch data through gateway", 4, tf, status, detail)

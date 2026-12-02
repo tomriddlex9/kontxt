@@ -4,30 +4,32 @@ from datetime import date, timedelta
 
 from opentelemetry import trace
 from opentelemetry.propagate import extract
-from sqlalchemy import select, text
+from sqlalchemy import Engine, select, text
+from sqlalchemy.orm import Session, sessionmaker
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from app.application.contexts import artifact_hash, document, identity, initial_assembly, put_document
 from app.config import Settings
 from app.db import AgentEvent, ContextRecord, User, VersionRecord, audit, database, now
+from app.types import JsonObject
 
 
-def factory():
+def factory() -> tuple[Engine, sessionmaker[Session]]:
     return database(Settings.from_env().database_url)
 
 
-def trusted(db):
+def trusted(db: Session) -> None:
     db.info["identity"] = {"app.is_admin": "true"}
-    if db.bind.dialect.name == "postgresql":
+    if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT set_config('app.is_admin','true',true)"))
 
 
-def terminal(db, run_id, kind):
+def terminal(db: Session, run_id: str, kind: str) -> int | None:
     return db.scalar(select(AgentEvent.id).where(AgentEvent.run_id == run_id, AgentEvent.kind == kind).limit(1))
 
 
-def draft(db, job):
+def draft(db: Session, job: JsonObject) -> tuple[ContextRecord, VersionRecord, User]:
     configuration = document(db,"settings","defaults")
     if not configuration or not configuration.document.get("agentsEnabled",False):
         raise ApplicationError("Assembly agents are disabled in the current configuration",
@@ -46,7 +48,7 @@ def draft(db, job):
 
 
 @activity.defn(name="studio.propose")
-def propose_activity(job: dict) -> dict:
+def propose_activity(job: JsonObject) -> JsonObject:
     with trace.get_tracer("studio.workflows").start_as_current_span(
         "agent.propose", context=extract(job), attributes={"context.id": job["contextId"], "agent.name": job["agent"]}
     ):
@@ -59,7 +61,7 @@ def propose_activity(job: dict) -> dict:
                                    type=type(error).__name__) from None
 
 
-def _propose(job: dict) -> dict:
+def _propose(job: JsonObject) -> JsonObject:
     from app.agents.development import propose
     engine, sessions = factory()
     try:
@@ -92,7 +94,7 @@ def _propose(job: dict) -> dict:
         engine.dispose()
 
 
-def record_terminal(job, kind):
+def record_terminal(job: JsonObject, kind: str) -> None:
     engine, sessions = factory()
     try:
         with sessions.begin() as db:
@@ -109,18 +111,18 @@ def record_terminal(job, kind):
 
 
 @activity.defn(name="studio.mark_failed")
-def mark_failed(job: dict):
+def mark_failed(job: JsonObject) -> None:
     record_terminal(job, "failed")
 
 
 @activity.defn(name="studio.run_tests")
-def run_tests_activity(job: dict) -> dict:
+def run_tests_activity(job: JsonObject) -> JsonObject:
     from fastapi import HTTPException
 
     from app.application.test_execution import run_examples
     settings = Settings.from_env()
     engine, sessions = factory()
-    def progress(kind, payload):
+    def progress(kind: str, payload: JsonObject) -> None:
         with sessions.begin() as db:
             trusted(db)
             db.add(AgentEvent(run_id=job["runId"],context_id=job["contextId"],version=job["version"],
@@ -142,12 +144,12 @@ def run_tests_activity(job: dict) -> dict:
 
 
 @activity.defn(name="studio.complete_assembly")
-def complete_assembly(job: dict):
+def complete_assembly(job: JsonObject) -> None:
     record_terminal(job, "done")
 
 
 @activity.defn(name="studio.prepare_egress")
-def prepare_egress(job: dict) -> dict | None:
+def prepare_egress(job: JsonObject) -> JsonObject | None:
     engine, sessions = factory()
     try:
         with sessions.begin() as db:
@@ -191,6 +193,8 @@ def prepare_egress(job: dict) -> dict | None:
                 version = VersionRecord(id=f"{row.id}@0.1.0", context_id=row.id, version="0.1.0", state="suggested",
                                         revision=1, document=value, assembly=initial_assembly(db, value))
                 db.add(version)
+            if version is None:
+                raise ApplicationError("The working version is no longer available", type="DraftUnavailable", non_retryable=True)
             configuration = document(db,"settings","defaults")
             if not configuration or not configuration.document.get("agentsEnabled",False):
                 put_document(db,"workflow_results",job["workflowId"],
@@ -221,7 +225,7 @@ def prepare_egress(job: dict) -> dict | None:
 
 
 @activity.defn(name="studio.finish_egress")
-def finish_egress(job: dict):
+def finish_egress(job: JsonObject) -> None:
     engine,sessions = factory()
     try:
         with sessions.begin() as db:
@@ -234,7 +238,7 @@ def finish_egress(job: dict):
 
 
 @activity.defn(name="studio.deliver_publication")
-def deliver_publication(job: dict) -> dict:
+def deliver_publication(job: JsonObject) -> JsonObject:
     from app.application.contexts import readiness
     from app.publishing import register_manifest
     settings = Settings.from_env()
@@ -247,8 +251,10 @@ def deliver_publication(job: dict) -> dict:
                 return {"status": "delivered"}
             intent = copy.deepcopy(record.document)
             row = db.scalar(select(ContextRecord).where(ContextRecord.id == intent["contextId"]).with_for_update())
+            if row is None:
+                raise ApplicationError("The approved publication Context is unavailable", type="PublicationStale", non_retryable=True)
             version = db.get(VersionRecord, f"{row.id}@{intent['version']}")
-            if version.state != "in_review" or artifact_hash(version) != intent["artifactHash"] or not readiness(db,row,version)["ready"]:
+            if version is None or version.state != "in_review" or artifact_hash(version) != intent["artifactHash"] or not readiness(db,row,version)["ready"]:
                 raise ApplicationError("Publication no longer matches the approved ready version",
                                        type="PublicationStale", non_retryable=True)
             approvals = version.assembly.get("approvals", [])
@@ -267,7 +273,7 @@ def deliver_publication(job: dict) -> dict:
 
 
 @activity.defn(name="studio.deliver_retirement")
-def deliver_retirement_activity(job: dict) -> dict:
+def deliver_retirement_activity(job: JsonObject) -> JsonObject:
     from fastapi import HTTPException
 
     from app.application.lifecycle import deliver_retirement
@@ -286,7 +292,7 @@ def deliver_retirement_activity(job: dict) -> dict:
 
 
 @activity.defn(name="studio.reconcile_snapshot")
-def reconcile_snapshot(job: dict) -> dict:
+def reconcile_snapshot(job: JsonObject) -> JsonObject:
     from app.application.notifications import add_inbox
     from app.application.reconciliation import reconcile
     settings = Settings.from_env()
@@ -303,7 +309,7 @@ def reconcile_snapshot(job: dict) -> dict:
 
 
 @activity.defn(name="studio.approval_status")
-def approval_status(job: dict) -> dict:
+def approval_status(job: JsonObject) -> JsonObject:
     engine,sessions = factory()
     try:
         with sessions.begin() as db:
@@ -320,7 +326,7 @@ def approval_status(job: dict) -> dict:
 
 
 @activity.defn(name="studio.retention")
-def retention_activity(job: dict) -> dict:
+def retention_activity(job: JsonObject) -> JsonObject:
     import os
 
     from app.application.retention import prune_runs
@@ -335,7 +341,7 @@ def retention_activity(job: dict) -> dict:
 
 
 @activity.defn(name="studio.monitor")
-def monitor_activity(job: dict) -> dict:
+def monitor_activity(job: JsonObject) -> JsonObject:
     from app.application.monitoring import check_alerts
     engine,sessions = factory()
     try:

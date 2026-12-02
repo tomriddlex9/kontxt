@@ -25,13 +25,14 @@ from app.db import (
     VersionRecord,
     audit,
 )
+from app.types import JsonObject
 
 LIVE_STATES = {"live", "needs_attention", "expiring"}
 EDIT_ROLES = {"admin", "domain_admin", "context_owner"}
 STEPS = {"describe", "knowledge", "data", "logic", "test", "publish"}
 
 
-def valid_callers(db, context_id, domain, callers):
+def valid_callers(db: Session, context_id: str, domain: str, callers: list[str]) -> bool:
     if not callers:
         return False
     for caller in callers:
@@ -48,7 +49,7 @@ def identity(prefix: str) -> str:
     return prefix + uuid.uuid4().hex[:16]
 
 
-def docs(db: Session, kind: str, user: User | None = None) -> list[dict]:
+def docs(db: Session, kind: str, user: User | None = None) -> list[JsonObject]:
     rows = db.scalars(select(DocumentRecord).where(DocumentRecord.kind == kind).order_by(DocumentRecord.id))
     from app.application.catalog_views import public_catalog
     return [(public_catalog(r) if kind in {"dataProducts", "glossary"} else copy.deepcopy(r.document))
@@ -60,8 +61,8 @@ def document(db: Session, kind: str, object_id: str) -> DocumentRecord | None:
 
 
 def put_document(
-    db: Session, kind: str, object_id: str, value: dict, domain: str, owner_id: str | None = None
-):
+    db: Session, kind: str, object_id: str, value: JsonObject, domain: str, owner_id: str | None = None
+) -> DocumentRecord:
     row = document(db, kind, object_id)
     if row:
         row.document = copy.deepcopy(value)
@@ -117,12 +118,12 @@ def version(
     return result
 
 
-def terms_for(db: Session, value: dict) -> list[dict]:
+def terms_for(db: Session, value: JsonObject) -> list[JsonObject]:
     pins = {p["kpId"] for p in value.get("pins", [])}
     return [t for t in docs(db, "glossary") if pins & set(t.get("sourceKps", []))]
 
 
-def initial_assembly(db: Session, value: dict, examples: list | None = None) -> dict:
+def initial_assembly(db: Session, value: JsonObject, examples: list[JsonObject] | None = None) -> JsonObject:
     configuration = document(db, "settings", "defaults")
     accept_registry = bool(configuration and configuration.document.get("autoAcceptRegistryMappings", False))
     return {
@@ -175,11 +176,11 @@ def artifact_hash(v: VersionRecord) -> str:
     ).hexdigest()
 
 
-def readiness(db: Session, row: ContextRecord, v: VersionRecord) -> dict:
+def readiness(db: Session, row: ContextRecord, v: VersionRecord) -> JsonObject:
     value, assembly = v.document, v.assembly
-    blockers: list[dict] = []
+    blockers: list[JsonObject] = []
 
-    def block(key: str, step: str, text: str, fix: str = "Review"):
+    def block(key: str, step: str, text: str, fix: str = "Review") -> None:
         blockers.append({"id": key, "step": step, "text": text, "fix": fix, "action": step})
 
     if not assembly.get("describeAccepted"):
@@ -266,7 +267,7 @@ def readiness(db: Session, row: ContextRecord, v: VersionRecord) -> dict:
 
 def serialize_context(
     db: Session, row: ContextRecord, user: User, *, detail: bool = False, requested_version: str | None = None
-) -> dict:
+) -> JsonObject:
     chosen = requested_version or (row.current_version if can_manage(user, row.domain) else row.live_version)
     v = version(db, row, chosen)
     value = {**copy.deepcopy(v.document), "state": v.state, "version": v.version}
@@ -329,12 +330,12 @@ def serialize_context(
     return validate("ContextDetail" if detail else "Context", value)
 
 
-def check_revision(v: VersionRecord, revision: int | None):
+def check_revision(v: VersionRecord, revision: int | None) -> None:
     if revision is not None and revision != v.revision:
         fail(409, "stale_revision", "This working copy changed. Refresh before saving again")
 
 
-def changed(db: Session, row: ContextRecord, v: VersionRecord, user: User, action: str):
+def changed(db: Session, row: ContextRecord, v: VersionRecord, user: User, action: str) -> None:
     v.revision += 1
     assembly = copy.deepcopy(v.assembly)
     assembly["revision"] = v.revision
@@ -349,7 +350,7 @@ def changed(db: Session, row: ContextRecord, v: VersionRecord, user: User, actio
           {"revision": v.revision, "artifactHash": artifact_hash(v)})
 
 
-def validate_mappings(db: Session, value: dict, mappings: dict):
+def validate_mappings(db: Session, value: JsonObject, mappings: JsonObject) -> None:
     terms = {t["id"]: t for t in terms_for(db, value)}
     fields = {
         f["id"]: f
@@ -384,9 +385,9 @@ def update_step(
     v: VersionRecord,
     user: User,
     step: str,
-    patch: dict,
+    patch: JsonObject,
     revision: int | None,
-):
+) -> None:
     if step not in STEPS:
         fail(404, "step_not_found", "Choose Describe, Knowledge, Data, Logic, Test or Publish")
     check_revision(v, revision)

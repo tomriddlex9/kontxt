@@ -20,12 +20,14 @@ import (
 	"contextstudio/orchestrator/internal/identity"
 )
 
-var ErrUnavailable = errors.New("machine principal registry is not synchronized")
-var ErrDenied = errors.New("machine principal grant is inactive or outside its scope")
-var ErrRateLimited = errors.New("machine client rate limit reached")
-var ErrStorage = errors.New("machine principal storage is unavailable")
-var ErrStale = errors.New("machine principal grant version is stale or conflicts")
-var safeID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+var (
+	ErrUnavailable = errors.New("machine principal registry is not synchronized")
+	ErrDenied      = errors.New("machine principal grant is inactive or outside its scope")
+	ErrRateLimited = errors.New("machine client rate limit reached")
+	ErrStorage     = errors.New("machine principal storage is unavailable")
+	ErrStale       = errors.New("machine principal grant version is stale or conflicts")
+	safeID         = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+)
 
 type bucket struct {
 	tokens float64
@@ -65,6 +67,7 @@ func Open(store *delivery.Store) (*Registry, error) {
 	}
 	return r, nil
 }
+
 func validate(g contracts.MachinePrincipalGrant) error {
 	if !safeID.MatchString(g.Id) || (g.Kind != "app" && g.Kind != "agent") || g.GrantVersion < 1 || g.GrantVersion > 9007199254740991 || g.RateLimitPerSecond < 1 || g.RateLimitPerSecond > 100 {
 		return errors.New("invalid machine principal identity, version or rate")
@@ -93,6 +96,7 @@ func validate(g contracts.MachinePrincipalGrant) error {
 	}
 	return nil
 }
+
 func toStrings(values []contracts.Domain) []string {
 	out := make([]string, len(values))
 	for i, v := range values {
@@ -100,15 +104,18 @@ func toStrings(values []contracts.Domain) []string {
 	}
 	return out
 }
+
 func storageID(g contracts.MachinePrincipalGrant) string {
 	sum := sha256.Sum256([]byte(g.Id))
 	return "run_principal_" + hex.EncodeToString(sum[:16]) + "_" + strconv.FormatInt(g.GrantVersion, 10)
 }
+
 func same(a, b contracts.MachinePrincipalGrant) bool {
 	aa, _ := json.Marshal(a)
 	bb, _ := json.Marshal(b)
 	return string(aa) == string(bb)
 }
+
 func normalize(g contracts.MachinePrincipalGrant) contracts.MachinePrincipalGrant {
 	g.Domains = append([]contracts.Domain(nil), g.Domains...)
 	sort.Slice(g.Domains, func(i, j int) bool { return g.Domains[i] < g.Domains[j] })
@@ -118,6 +125,7 @@ func normalize(g contracts.MachinePrincipalGrant) contracts.MachinePrincipalGran
 	sort.Strings(g.EmployeeIds)
 	return g
 }
+
 func (r *Registry) putLocked(g contracts.MachinePrincipalGrant) error {
 	g = normalize(g)
 	if err := validate(g); err != nil {
@@ -142,6 +150,7 @@ func (r *Registry) putLocked(g contracts.MachinePrincipalGrant) error {
 	r.history[g.Id] = g
 	return nil
 }
+
 func (r *Registry) Upsert(g contracts.MachinePrincipalGrant) error {
 	r.updates.Lock()
 	defer r.updates.Unlock()
@@ -189,6 +198,7 @@ func (r *Registry) Synchronize(ctx context.Context, fetch func(context.Context) 
 	r.ready = true
 	return nil
 }
+
 func subset(values, allowed []string) bool {
 	if len(values) == 0 {
 		return false
@@ -206,6 +216,7 @@ func subset(values, allowed []string) bool {
 	}
 	return true
 }
+
 func (r *Registry) Authenticate(p identity.Principal) (identity.Principal, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -254,4 +265,5 @@ func (r *Registry) List() []contracts.MachinePrincipalGrant {
 	sort.Slice(out, func(i, j int) bool { return out[i].Id < out[j].Id })
 	return out
 }
+
 func (r *Registry) String() string { return fmt.Sprintf("machine registry (%d grants)", len(r.List())) }

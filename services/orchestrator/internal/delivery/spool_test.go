@@ -27,7 +27,7 @@ func TestEncryptedSpoolSurvivesRestart(t *testing.T) {
 		t.Fatal("PII written in plaintext")
 	}
 	info, _ := os.Stat(filepath.Join(dir, "run_test.run"))
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("unsafe mode %o", info.Mode().Perm())
 	}
 	if _, err = Open(dir, key, 8192); err == nil {
@@ -40,7 +40,11 @@ func TestEncryptedSpoolSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	restored, err := s.Get("run_test")
 	if err != nil || !bytes.Equal(restored, payload) {
 		t.Fatal("durable record lost")
@@ -55,6 +59,7 @@ func TestEncryptedSpoolSurvivesRestart(t *testing.T) {
 		t.Fatal("ack did not reclaim space")
 	}
 }
+
 func TestSpoolBoundsTamperingAndKey(t *testing.T) {
 	dir := t.TempDir()
 	key := bytes.Repeat([]byte{1}, 32)
@@ -77,7 +82,7 @@ func TestSpoolBoundsTamperingAndKey(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, "run_test.run"))
 	raw[len(raw)-1] ^= 0xff
-	_ = os.WriteFile(filepath.Join(dir, "run_test.run"), raw, 0600)
+	_ = os.WriteFile(filepath.Join(dir, "run_test.run"), raw, 0o600)
 	if _, err = Open(dir, key, 1024); err == nil {
 		t.Fatal("tampered ciphertext accepted")
 	}

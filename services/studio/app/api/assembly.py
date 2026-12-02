@@ -4,10 +4,10 @@ import copy
 import os
 from typing import Annotated
 
-from fastapi import Depends, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.models import AccessDecisionBody, ApprovalBody, FeedbackBody
 from app.application.contexts import (
@@ -22,17 +22,19 @@ from app.application.contexts import (
     version,
 )
 from app.auth import can_manage, fail, visible_domain
+from app.config import Settings
 from app.contracts import validate
 from app.db import AgentEvent, ContextRecord, User, VersionRecord, audit, now
 from app.publishing import compile_manifest, register_manifest
+from app.types import AddInbox, GetDb, GetUser, Internal, JsonObject
 
 
-def install_assembly_routes(app, settings, factory, get_db, get_user, internal, add_inbox):
+def install_assembly_routes(app: FastAPI, settings: Settings, factory: sessionmaker[Session], get_db: GetDb, get_user: GetUser, internal: Internal, add_inbox: AddInbox) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}/tests:run")
-    def run_tests(context_id: str, version_id: str, response: Response, db: Db, user: CurrentUser):
+    def run_tests(context_id: str, version_id: str, response: Response, db: Db, user: CurrentUser) -> JsonObject:
         if settings.environment != "test" and os.environ.get("WORKFLOWS_ENABLED", "false").lower() == "true":
             from app.workflows.jobs import enqueue_tests
             row = context(db, context_id, user, edit=True)
@@ -43,10 +45,10 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         from app.application.test_execution import run_examples
         return run_examples(factory, settings, user.id, context_id, version_id)
 
-    def approvals_for(db: Session, row: ContextRecord, v: VersionRecord):
-        groups = {}
+    def approvals_for(db: Session, row: ContextRecord, v: VersionRecord) -> list[JsonObject]:
+        groups: dict[tuple[str, str], JsonObject] = {}
 
-        def assign(approver_id, role, scope):
+        def assign(approver_id: str | None, role: str, scope: str) -> None:
             approver = db.get(User, approver_id) if approver_id else None
             owner_role = role == "context_owner" and bool({"context_owner", "admin", "domain_admin"} & set(approver.roles if approver else []))
             if not approver or not approver.active or not visible_domain(approver, row.domain) or not (role in approver.roles or owner_role):
@@ -55,7 +57,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
                     "approver_unavailable",
                     "Assign an active owner for each policy and data product before submitting",
                 )
-            key = (approver_id, role)
+            key = (approver.id, role)
             if key not in groups:
                 groups[key] = {
                     "id": identity("ap_"),
@@ -79,14 +81,14 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
             assign(record.owner_id if record else None, "data_owner", product_id)
         return list(groups.values())
 
-    def current_approval_scope(db, row, v, target):
+    def current_approval_scope(db: Session, row: ContextRecord, v: VersionRecord, target: JsonObject) -> bool:
         """A recorded assignment cannot outlive a change of its named owner."""
         expected = approvals_for(db, row, v)
         return any(item["approverId"] == target["approverId"] and item["role"] == target["role"]
                    and set(item["scope"]) == set(target["scope"]) for item in expected)
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}:submit")
-    def submit(context_id: str, version_id: str, db: Db, user: CurrentUser):
+    def submit(context_id: str, version_id: str, db: Db, user: CurrentUser) -> JsonObject:
         row = context(db, context_id, user, edit=True)
         v = version(db, row, version_id, edit=True)
         status = readiness(db, row, v)
@@ -123,8 +125,8 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         return serialize_context(db, row, user, detail=True, requested_version=v.version)
 
     @app.get("/v1/approvals")
-    def my_approvals(db: Db, user: CurrentUser):
-        result = []
+    def my_approvals(db: Db, user: CurrentUser) -> list[JsonObject]:
+        result: list[JsonObject] = []
         for v in db.scalars(select(VersionRecord).where(VersionRecord.state == "in_review")):
             row = context(db, v.context_id, user)
             result.extend(
@@ -135,8 +137,8 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         return result
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}:withdraw")
-    def withdraw(context_id: str, version_id: str, body: FeedbackBody, db: Db, user: CurrentUser):
-        body = body.model_dump()
+    def withdraw(context_id: str, version_id: str, request_body: FeedbackBody, db: Db, user: CurrentUser) -> JsonObject:
+        body = request_body.model_dump()
         row = context(db, context_id, user, edit=True)
         candidate = version(db, row, version_id)
         reason = body.get("reason")
@@ -154,8 +156,8 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         return serialize_context(db, row, user, detail=True, requested_version=candidate.version)
 
     @app.post("/v1/approvals/{approval_id}:decide")
-    def decide_approval(approval_id: str, body: ApprovalBody, db: Db, user: CurrentUser):
-        body = body.model_dump()
+    def decide_approval(approval_id: str, request_body: ApprovalBody, db: Db, user: CurrentUser) -> JsonObject:
+        body = request_body.model_dump()
         if body.get("result") not in {"approved", "changes_requested"}:
             fail(422, "invalid_approval", "Approve or request changes")
         if body["result"] == "changes_requested" and not body.get("comment", "").strip():
@@ -163,7 +165,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         for v in db.scalars(
             select(VersionRecord).where(VersionRecord.state == "in_review").with_for_update()
         ):
-            approvals = copy.deepcopy(v.assembly.get("approvals", []))
+            approvals: list[JsonObject] = copy.deepcopy(v.assembly.get("approvals", []))
             target = next((a for a in approvals if a["id"] == approval_id), None)
             if not target:
                 continue
@@ -203,7 +205,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         fail(404, "approval_not_found", "This pending approval is unavailable")
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}:publish")
-    def publish(context_id: str, version_id: str, db: Db, user: CurrentUser):
+    def publish(context_id: str, version_id: str, db: Db, user: CurrentUser) -> JsonObject:
         row = context(db, context_id, user, edit=True)
         v = version(db, row, version_id)
         if v.state != "in_review" or not v.assembly.get("submitted"):
@@ -211,7 +213,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         approvals = v.assembly.get("approvals", [])
         fingerprint = artifact_hash(v)
         required = approvals_for(db, row, v)
-        def scopes(items):
+        def scopes(items: list[JsonObject]) -> set[tuple[str, str, tuple[str, ...]]]:
             return {(item["approverId"], item["role"], tuple(sorted(item["scope"]))) for item in items}
         if (
             not readiness(db, row, v)["ready"]
@@ -222,7 +224,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
             fail(409, "approval_required", "Every scoped owner must approve this exact, ready version")
         manifest = compile_manifest(db, v, settings, "live")
         # The approved publication intent is durable before external activation.
-        outbox = put_document(
+        put_document(
             db,
             "publications",
             f"{row.id}@{v.version}",
@@ -247,8 +249,10 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         v.manifest, v.state = manifest, "live"
         row.live_version = v.version
         row.document = {**v.document, "state": "live", "liveVersion": v.version}
-        outbox = document(db, "publications", f"{row.id}@{v.version}")
-        outbox.document = {**outbox.document, "status": "delivered", "deliveredAt": now()}
+        delivered = document(db, "publications", f"{row.id}@{v.version}")
+        if delivered is None:
+            fail(503, "publication_intent_missing", "The saved publication intent is unavailable. Check recovery before retrying")
+        delivered.document = {**delivered.document, "status": "delivered", "deliveredAt": now()}
         audit(
             db,
             user.id,
@@ -260,7 +264,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         return serialize_context(db, row, user, detail=True, requested_version=v.version)
 
     @app.get("/v1/contexts/{context_id}/versions/{version_id}/manifest")
-    def manifest_download(context_id: str, version_id: str, db: Db, user: CurrentUser):
+    def manifest_download(context_id: str, version_id: str, db: Db, user: CurrentUser) -> JsonObject:
         row = context(db, context_id, user)
         if not can_manage(user, row.domain):
             fail(403, "design_role_required", "A Context owner or scoped reviewer must inspect a Manifest")
@@ -270,7 +274,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         return v.manifest
 
     @app.get("/v1/access-requests")
-    def my_access_requests(db: Db, user: CurrentUser):
+    def my_access_requests(db: Db, user: CurrentUser) -> list[JsonObject]:
         result = []
         for v in db.scalars(select(VersionRecord).where(VersionRecord.state.in_(["draft", "suggested"]))):
             row = context(db, v.context_id, user)
@@ -298,9 +302,9 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}/access/{product_id}:decide")
     def decide_access(
-        context_id: str, version_id: str, product_id: str, body: AccessDecisionBody, db: Db, user: CurrentUser
-    ):
-        body = body.model_dump()
+        context_id: str, version_id: str, product_id: str, request_body: AccessDecisionBody, db: Db, user: CurrentUser
+    ) -> JsonObject:
+        body = request_body.model_dump()
         row = context(db, context_id, user)
         v = version(db, row, version_id, edit=True)
         product = document(db, "dataProducts", product_id)
@@ -328,7 +332,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         return serialize_context(db, row, user, detail=True, requested_version=v.version)
 
     @app.post("/v1/contexts/{context_id}/versions/{version_id}/agents/{agent}:run", status_code=202)
-    def run_agent(context_id: str, version_id: str, agent: str, db: Db, user: CurrentUser):
+    def run_agent(context_id: str, version_id: str, agent: str, db: Db, user: CurrentUser) -> JsonObject:
         from app.agents.development import NAMES, propose
 
         row = context(db, context_id, user, edit=True)
@@ -385,7 +389,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         }
 
     @app.get("/v1/agent-runs/{run_id}/events")
-    def agent_events(run_id: str, request: Request, db: Db, user: CurrentUser):
+    def agent_events(run_id: str, request: Request, db: Db, user: CurrentUser) -> StreamingResponse:
         events = list(
             db.scalars(select(AgentEvent).where(AgentEvent.run_id == run_id).order_by(AgentEvent.id))
         )
@@ -409,8 +413,8 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         )
 
     @app.get("/v1/agent-runs")
-    def agent_history(db: Db, user: CurrentUser):
-        history = {}
+    def agent_history(db: Db, user: CurrentUser) -> list[JsonObject]:
+        history: dict[str, JsonObject] = {}
         for event in db.scalars(select(AgentEvent).order_by(AgentEvent.id).limit(5000)):
             row = db.get(ContextRecord, event.context_id)
             if not row or not visible_domain(user, row.domain) or not can_manage(user, row.domain):
@@ -433,7 +437,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
         return list(reversed(list(history.values())))
 
     @app.get("/v1/agent-runs/{run_id}")
-    def agent_status(run_id: str, db: Db, user: CurrentUser):
+    def agent_status(run_id: str, db: Db, user: CurrentUser) -> JsonObject:
         events = list(db.scalars(select(AgentEvent).where(AgentEvent.run_id == run_id).order_by(AgentEvent.id)))
         if not events:
             fail(404, "agent_run_not_found", "This agent run is unavailable")
@@ -452,7 +456,7 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
                         **({"workflowId": events[0].document["workflowId"]} if events[0].document.get("workflowId") else {})})
 
     @app.post("/v1/proposals/{proposal_id}:{action}")
-    def decide_proposal(proposal_id: str, action: str, db: Db, user: CurrentUser, body: dict | None = None):
+    def decide_proposal(proposal_id: str, action: str, db: Db, user: CurrentUser, body: JsonObject | None = None) -> JsonObject:
         if action not in {"accept", "reject", "change"}:
             fail(404, "proposal_action_not_found", "Accept, change or reject the proposal")
         if action != "change" and body:
@@ -463,20 +467,20 @@ def install_assembly_routes(app, settings, factory, get_db, get_user, internal, 
                 fail(422, "proposal_not_editable", "Operational metadata can be acknowledged or rejected; edit a working copy to change policy")
             row = context(db, operational.document["contextId"], user, edit=True)
             v = version(db, row, operational.document["version"])
-            proposal = copy.deepcopy(operational.document["proposal"])
-            if proposal["outcome"] != "open":
+            operational_proposal: JsonObject = copy.deepcopy(operational.document["proposal"])
+            if operational_proposal["outcome"] != "open":
                 fail(409, "proposal_already_decided", "This proposal already has a decision")
             if action == "accept":
                 from app.agents.development import accept_proposal
-                accept_proposal(db, row, v, user, proposal)
-            proposal["outcome"] = "accepted" if action == "accept" else "rejected"
-            operational.document = {**operational.document, "proposal": proposal}
+                accept_proposal(db, row, v, user, operational_proposal)
+            operational_proposal["outcome"] = "accepted" if action == "accept" else "rejected"
+            operational.document = {**operational.document, "proposal": operational_proposal}
             audit(db, user.id, f"proposal.{action}ed", proposal_id, row.domain, {"operational": True})
-            return proposal
+            return operational_proposal
         for v in db.scalars(
             select(VersionRecord).where(VersionRecord.state.in_(["draft", "suggested"])).with_for_update()
         ):
-            proposals = copy.deepcopy(v.assembly.get("proposals", []))
+            proposals: list[JsonObject] = copy.deepcopy(v.assembly.get("proposals", []))
             proposal = next((p for p in proposals if p["id"] == proposal_id), None)
             if not proposal:
                 continue

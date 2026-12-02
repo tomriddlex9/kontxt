@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, FastAPI
 from sqlalchemy.orm import Session
 
 from app.application.contexts import (
@@ -13,18 +13,20 @@ from app.auth import (
     can_preview,
     public_user,
 )
+from app.config import Settings
 from app.contracts import validate
 from app.db import (
     User,
 )
+from app.types import GetDb, GetUser, Internal, JsonObject
 
 
-def install_bootstrap_routes(app, settings, get_db, get_user, internal):
+def install_bootstrap_routes(app: FastAPI, settings: Settings, get_db: GetDb, get_user: GetUser, internal: Internal) -> None:
     Db = Annotated[Session, Depends(get_db, scope="function")]
     CurrentUser = Annotated[User, Depends(get_user)]
 
     @app.get("/v1/bootstrap")
-    def bootstrap(db: Db, user: CurrentUser):
+    def bootstrap(db: Db, user: CurrentUser) -> JsonObject:
         employees = docs(db, "employees", user)
         if not can_preview(user, "HR"):
             employees = [x for x in employees if x["id"] == user.employee_id]

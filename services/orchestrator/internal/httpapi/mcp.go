@@ -77,6 +77,7 @@ func mcpHeaders(w http.ResponseWriter, r *http.Request) bool {
 	}
 	return true
 }
+
 func (s *Server) mcpNoStream(w http.ResponseWriter, r *http.Request) {
 	if !mcpHeaders(w, r) {
 		return
@@ -84,6 +85,7 @@ func (s *Server) mcpNoStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Allow", "POST")
 	w.WriteHeader(http.StatusMethodNotAllowed)
 }
+
 func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	if !mcpHeaders(w, r) {
 		return
@@ -92,6 +94,9 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	if err := decode(w, r, &req); err != nil || req.JSONRPC != "2.0" {
 		fail(w, 400, "invalid_request", "Send an MCP JSON-RPC 2.0 request", "")
 		return
+	}
+	if state, ok := r.Context().Value(responseStateKey{}).(*responseState); ok {
+		state.mcpID = req.ID
 	}
 	respond := func(v any) { writeJSON(w, 200, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": v}) }
 	reject := func(code int, message string) {
@@ -232,6 +237,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 		reject(-32601, fmt.Sprintf("Unsupported MCP method %s", req.Method))
 	}
 }
+
 func mcpContent(v any, isError bool) map[string]any {
 	raw, _ := json.Marshal(v)
 	return map[string]any{"content": []map[string]string{{"type": "text", "text": string(raw)}}, "isError": isError}

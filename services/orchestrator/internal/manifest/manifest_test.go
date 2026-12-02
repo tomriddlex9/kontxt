@@ -2,10 +2,11 @@ package manifest_test
 
 import (
 	"bytes"
-	"contextstudio/orchestrator/internal/manifest"
-	"contextstudio/orchestrator/internal/testutil"
 	"encoding/json"
 	"testing"
+
+	"contextstudio/orchestrator/internal/manifest"
+	"contextstudio/orchestrator/internal/testutil"
 )
 
 func TestManifestSignature(t *testing.T) {
